@@ -5,15 +5,14 @@ Android 多引擎游戏运行环境（ARM64）。基于 SDL3，默认自动识�
 
 | 运行时 | 引擎 | 自动识别标记 | 源码仓库 | 许可证 |
 | --- | --- | --- | --- | --- |
-| EGLS | EntisGLS | `cotopha.xml` / `entis-launcher.xml` / `.noa` / `.csx` | 非开源（见下） | EntisGLS4 专有许可 |
+| EGLS | EntisGLS | `cotopha.xml` / `entis-launcher.xml` / `.noa` / `.csx` | [EntisGLS-SDL3](https://github.com/nL6DHZc3RhMnC/EntisGLS-SDL3) | 见该仓库（官方 SDK 另有许可条款） |
 | AliceSoft | System 1–3 / 3.5–3.9 / 4.x | `.ain` / `.ald` / `System*.ini` 等 | [AliceHub](https://github.com/virginiauleec39/AliceHub) | GPL-2.0 |
 | YU-RIS | YU-RIS | `*.ypf` / `pac/*.ypf` / `ysbin` | [yuris-kernel](https://github.com/virginiauleec39/yuris-kernel) | GPL-3.0-or-later |
 | SystemNNN | SystemNNN | `spt/sys.spt` | [SystemNNN-Emberfall](https://github.com/virginiauleec39/SystemNNN-Emberfall) | GPL-2.0-only |
 | Ethornell / BGI | Ethornell（BGI） | `.bin` / `BGI.gdb` 等 | [openbgi](https://github.com/virginiauleec39/openbgi) | GPL-2.0 |
 | CMVS / CVNS | CMVS | `data/pack/start.ps3` + `script.cpz` | [cmvs-rs](https://github.com/virginiauleec39/cmvs-rs) | MIT OR Apache-2.0 |
 
-EntisGLS 引擎本体的 SDK 采用《EntisGLS4 ライブラリ使用許諾書》，非开源；应用内「设置 → 关于 → 免责声明」
-列有各开源运行时仓库的可点击跳转。各运行时的 `LICENSE` 保留在 `vendor/` 对应目录。
+EntisGLS 运行时基于 [EntisGLS-SDL3](https://github.com/nL6DHZc3RhMnC/EntisGLS-SDL3)（SDL3 + Cotopha 移植）。官方 EntisGLS SDK 仍受其《EntisGLS4 ライブラリ使用許諾書》约束；应用内「设置 → 关于 → 免责声明」列有各运行时仓库的可点击跳转。各运行时的 `LICENSE` 保留在 `vendor/` 对应目录。
 
 - 客户端源码：<https://github.com/virginiauleec39/AaIi>
 - 用户群组：<https://t.me/aaiigame>
@@ -42,4 +41,4 @@ GitHub Actions 工作流 `.github/workflows/build-release.yml` 会在推送到 `
 - `apps/launcher/`：原生入口（编译进 `libmain.so`）
 - `native/`：启动逻辑、Cotopha 移植、Android 平台适配、Win64x / Codes32 / WineDvlo、E-mote
 - `vendor/`：各运行时库与资源（含预编译 `vendor/egls/`）
-- `EntisGLS/`：EntisGLS SDK 输入（专有许可，非开源）
+- `EntisGLS/`：EntisGLS SDK 输入（配合 [EntisGLS-SDL3](https://github.com/nL6DHZc3RhMnC/EntisGLS-SDL3) 运行时）
