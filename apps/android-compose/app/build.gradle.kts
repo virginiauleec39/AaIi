@@ -1,4 +1,4 @@
-// EGLS application module: Jetpack Compose UI + Liquid Glass (:backdrop).
+// AaIi application module: Jetpack Compose UI + Liquid Glass (:backdrop).
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -29,12 +29,13 @@ android {
     }
 
     signingConfigs {
-        // Local development key shared with the earlier python packaging path.
+        // 本地默认用仓库根的开发密钥；CI 可通过 AAII_KEYSTORE 等环境变量覆盖。
         create("egls") {
-            storeFile = repoRoot.resolve(".android-tools/development.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            storeFile = System.getenv("AAII_KEYSTORE")?.let(::File)
+                ?: repoRoot.resolve(".android-tools/development.keystore")
+            storePassword = System.getenv("AAII_STORE_PASSWORD") ?: "android"
+            keyAlias = System.getenv("AAII_KEY_ALIAS") ?: "androiddebugkey"
+            keyPassword = System.getenv("AAII_KEY_PASSWORD") ?: storePassword
         }
     }
 
@@ -126,17 +127,13 @@ dependencies {
 }
 
 // ---------------------------------------------------------------------------
-// Native libraries: libmain.so (self-developed Windows runtime + SDL launcher)
-// and libSDL3.so come from the CMake build tree, libc++_shared.so from the NDK.
+// Native libraries (all prebuilt ARM64, committed under vendor/egls/):
+// libmain.so (Win64x/Codes32/WineDvlo + SDL launcher), libSDL3.so, libc++_shared.so.
 // ---------------------------------------------------------------------------
-val ndkDir = File(System.getenv("ANDROID_HOME") ?: "/home/user/android-sdk", "ndk/27.2.12479018")
-
 val syncNativeLibs = tasks.register<Sync>("syncNativeLibs") {
     group = "egls"
     description = "Copies the prebuilt ARM64 native libraries into jniLibs."
-    from(repoRoot.resolve("build/android-sdl3/libmain.so"))
-    from(repoRoot.resolve("build/android-sdl3/sdl3/libSDL3.so"))
-    from(ndkDir.resolve("toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"))
+    from(repoRoot.resolve("vendor/egls/android/arm64-v8a"))
     // AliceSoft runtime (AliceHub release, GPL v2): SDL2 + system3 / xsystem35 / xsystem4.
     from(repoRoot.resolve("vendor/alicehub/libs/arm64-v8a"))
     // YU-RIS runtime (yuris-kernel): libyu_host_android.so (JSON driven host API).

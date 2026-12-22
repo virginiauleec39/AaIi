@@ -1,15 +1,9 @@
-# Documentation
+# 文档
 
-- [Source layout and module boundaries](architecture/source-layout.md)
-- [Shared game file streams and I/O diagnostics](architecture/game-file-streams.md)
-- [Mobile game orientation](architecture/mobile-orientation.md)
-- [Launcher configuration, fonts and saves](launcher-configuration.md)
-- [GitHub Actions and release publishing](development/github-actions.md)
-- [Clean-checkout build inputs](development/ci-build-inputs.md)
-- [iOS builds and signing](development/ios-build.md)
+- [源码布局与模块边界](architecture/source-layout.md)
+- [游戏文件流与 I/O 诊断](architecture/game-file-streams.md)
+- [移动端游戏方向](architecture/mobile-orientation.md)
+- [启动配置、字体与存档](launcher-configuration.md)
+- [GitHub Actions 自动构建与 Release](development/github-actions.md)
 
-`research/` preserves compatibility investigations and historical validation
-records. They describe the revision and environment of each experiment; use
-the development documents and current CI results for present build instructions.
-E-mote and traditional-runtime investigation evidence is grouped under
-`research/emote/`.
+`research/` 保留历史兼容性调查与验证记录；当前构建说明以本页和根目录 README 为准。

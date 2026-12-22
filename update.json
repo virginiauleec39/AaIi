@@ -37,6 +37,7 @@
     "修复 CMVS 报「cannot lock user data directory: Function not implemented (os error 38)」：安卓外置存储（FUSE）不支持 flock，存档目录的加锁改为失败时退化为不加锁；外置存储的 savedata 任何打开失败都自动退回应用私有存档目录。sha256 26972c5b8650f443",
     "设置页新增「社区 → 用户群组」（Telegram：https://t.me/aaiigame）与「关于 → 免责声明」：说明本应用只提供本地运行环境、不包含游戏本体，游戏版权归原厂商所有，各开源运行时遵循各自许可证，使用风险自行承担。sha256 8e5a09a5f01e1167",
     "免责声明内新增开源运行时仓库列表（AliceHub / yuris-kernel / SystemNNN-Emberfall / openbgi / cmvs-rs），点击条目直接跳转到对应 GitHub 仓库；客户端源码已开源于 https://github.com/virginiauleec39/AaIi 。sha256 8b50bbaaf2f54e4d520ab4386326b3bfc9512dcf1ddd638008b63f5a8f10f669",
-    "客户端仓库更名为 AaIi（https://github.com/virginiauleec39/AaIi ，原 EGLS 地址自动跳转）；应用内更新源同步改为 AaIi 仓库的 update.json。 sha256 6b98f41a2c129e27bfb258280b54828dea0c55b791124b9afb140e0ae732b0b3"
+    "客户端仓库更名为 AaIi（https://github.com/virginiauleec39/AaIi ，原 EGLS 地址自动跳转）；应用内更新源同步改为 AaIi 仓库的 update.json。 sha256 6b98f41a2c129e27bfb258280b54828dea0c55b791124b9afb140e0ae732b0b3",
+    "仓库精简为 Android 专用：移除非 Android 平台（iOS / macOS / 桌面 Linux / Windows 宿主）的源码与构建脚本，README 重写为简洁的 AaIi 文档；原生库预编译于 vendor/egls/，新增 Gradle wrapper 与 GitHub Actions 自动构建并发布 Release（.github/workflows/build-release.yml）。sha256 b8edace15d18eb80959dcaa354b21174b74b2e810275eaa3d716580dbe1a8879"
   ]
 }

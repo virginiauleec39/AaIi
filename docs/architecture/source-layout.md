@@ -1,103 +1,29 @@
-# Source layout and ownership
+# 源码布局与职责
 
-This repository separates original engine inputs, the launcher we maintain, and
-platform application shells. Directory moves do not change the game format,
-Android package ID, save rules, or release artifact names.
+本仓库只面向 **Android（ARM64）**，应用名为 **AaIi**。
 
-| Directory | Responsibility |
+| 目录 | 职责 |
 | --- | --- |
-| `EntisGLS/` | Original EntisGLS SDK inputs, including `Cotopha/` and `EntisGLS3/` |
-| `vendor/` | Pinned third-party inputs and provenance manifests |
-| `native/launcher/` | Game discovery, configuration, PSB settings and runtime session orchestration |
-| `native/runtime/cotopha_port/` | Our traditional Cotopha VM, object and native-binding adaptations |
-| `native/io/` | Game filesystem abstraction and the game-directory save policy |
-| `native/platform/sdl/` | Shared SDL window, input, audio, synchronization and graphics services |
-| `native/platform/android/` | Android native storage/JNI adaptation |
-| `native/platform/ios/` | iOS native graphics and orientation adaptation |
-| `native/extensions/emote/` | E-mote, PSB and TJS integration |
-| `native/compatibility/` | SDK compatibility headers and explicitly selected game compatibility profiles |
-| `apps/launcher/` | Common application entry point |
-| `apps/android/` | Active Android Java shell; `legacy/` retains the optional old JNI shell |
-| `apps/ios/` | UIKit launcher and iOS bundle resources |
-| `apps/macos/` | macOS bundle resources |
-| `tests/unit/` | Focused native/Python checks |
-| `tests/integration/` | Filesystem and platform integration checks |
-| `tests/fixtures/` | Authored fixtures and fixture builders; no commercial game data |
-| `tests/probes/` | Optional runtime and graphics diagnostics |
-| `tools/build/` | Configure/build/package entry points and toolchain selection |
-| `tools/ci/` | Dependency verification, CI checks and release assembly |
-| `tools/sdk/` | SDK overlay generators, patch rules and dependency acquisition |
-| `tools/diagnostics/` | Resource inspection and manual device/game diagnostics |
-| `cmake/` | Build orchestration and SDK/dependency integration |
-| `docs/development/` | Build, CI and packaging instructions |
-| `docs/research/` | Historical compatibility findings and evidence |
-| `assets/` | Redistributable launcher resources and their licenses |
+| `EntisGLS/` | 原始 EntisGLS SDK 输入（`Cotopha/`、`EntisGLS3/`） |
+| `vendor/` | 固定版本的第三方运行时、预编译库与来源/许可证记录 |
+| `native/launcher/` | 游戏发现、配置、PSB 设置与运行时会话编排 |
+| `native/runtime/cotopha_port/` | 传统 Cotopha VM / 对象 / 原生绑定的移植适配 |
+| `native/io/` | 游戏文件系统抽象与存档策略 |
+| `native/platform/sdl/` | SDL 窗口、输入、音频、同步与图形服务 |
+| `native/platform/android/` | Android 原生存储 / JNI 适配 |
+| `native/extra_hosts/` | BGI / CMVS 等运行时的 Android JNI 宿主 |
+| `native/extensions/emote/` | E-mote、PSB 与 TJS 集成 |
+| `native/compatibility/` | SDK 兼容头与显式启用的游戏兼容配置 |
+| `native/winedvlo/` | Win64x + Codes32（WineDvlo） |
+| `apps/launcher/` | 原生入口（编译进 `libmain.so`） |
+| `apps/android/` | Android Java 层（游戏库 / 导入 / Activity） |
+| `apps/android-compose/` | Jetpack Compose 界面（`:app` + `:backdrop`） |
+| `tests/` | 单元、集成与可选的运行时探针 |
+| `tools/` | 构建、SDK 生成、CI 与诊断脚本 |
+| `cmake/` | CMake 构建编排（Android NDK） |
+| `docs/` | 架构、开发说明与历史研究记录 |
+| `assets/` | 可再分发的兼容资源与许可证 |
 
-## Engine inputs versus the port
-
-`EntisGLS/Cotopha/` and `native/runtime/cotopha_port/` are not interchangeable
-copies. The first contains original SDK source. The second contains our code
-that connects the traditional runtime to modern platforms. The port also uses
-traditional VM sources from `EntisGLS/EntisGLS3/`.
-
-Adaptations that must transform upstream source produce copies under the CMake
-build directory. Do not edit upstream files or commit generated overlays.
-Generator scripts and original SDK sources are configuration dependencies so
-changing an input regenerates the overlay. Generation remains at configure time
-because CMake selects original versus overlaid source paths during configuration.
-A future build-time generator must first provide an explicit output manifest.
-
-## Dependency boundaries
-
-Application shells invoke the launcher. The launcher resolves game configuration,
-per-game settings and filesystem access, then starts the runtime session. The
-session owns environment/font initialization and execution lifecycle. VM and
-object adapters live in `cotopha_port`; launcher orchestration belongs in
-`native/launcher/runtime_session.cpp`.
-
-The game filesystem abstraction in `native/io/` is shared by native files and
-Android document trees. Both implement the same game-relative operations. Saves
-use `$(CURRENT)\savedata`; missing directories are created, and old application
-private saves are not migrated. Platform UI and permission handling stay in the
-application shells or corresponding native platform adapter.
-
-Read-only game streams share their opened file when duplicated, with independent
-logical read positions. See [game file streams](game-file-streams.md) for lifetime,
-write handling and opt-in diagnostics.
-
-The SDL window boundary selects mobile orientation from the game's logical
-display dimensions: wide games use both landscape directions, tall games use
-portrait directions, and square games allow both axes. Drawable resize events
-continue to drive aspect-preserving layout and input coordinates. Android's
-Activity maps the game's axis to sensor rotation; UIKit is explicitly notified
-when the allowed directions change. The hint is restored on logical game-window
-close, even if a renderer still retains the physical GL window. Desktop window
-orientation is unchanged.
-
-Some historical CMake target names and SDK macros remain to preserve compatibility
-with existing build tooling. Moving sources does not imply that all SDK coupling
-has been removed. In particular, graphics adapters still use the original
-OpenGL/GLES types and the E-mote implementation shares runtime infrastructure.
-
-## Diagnostics and validation
-
-Production builds exclude the traditional runtime probe collection by default.
-Use `ENTISGLS_BUILD_DIAGNOSTICS=ON` for a development build that needs those probes.
-Tests and fixture builders remain explicit targets and are not bundled as game
-resources. Optional diagnostics may require user-provided game data; automated
-CI launcher checks use authored, asset-free fixtures.
-
-The `Build and release` workflow builds Android ARM64, macOS Intel/Apple Silicon
-and an unsigned iOS ARM64 device IPA on pushes, version tags or manual dispatch.
-It runs the required build/package checks and publishes after its jobs pass.
-Simulator builds, library startup and GLES screenshot checks belong to the
-separate `iOS Simulator diagnostics` workflow in
-`.github/workflows/ios-simulator.yml`, triggered only by manual `workflow_dispatch`.
-Its logs and screenshots stay in Actions artifacts; it neither publishes releases
-nor blocks the release workflow. Platform build success does not establish
-compatibility with every game or replace device graphics/audio testing.
-
-Tool scripts can be invoked directly from any working directory. Their shared
-bootstrap locates the repository and resolves internal Python imports. Prefer
-the categorized entry points; historical commands in research notes describe
-the state at the time of the experiment.
+`EntisGLS/` 保留原始 SDK，`native/runtime/cotopha_port/` 是连接引擎与现代平台的移植代码，二者不可互换。
+Android 端的原生库（`libmain.so`、`libSDL3.so`、`libc++_shared.so`）已预编译并放在
+`vendor/egls/android/arm64-v8a/`，日常打包 APK 只需 Gradle。

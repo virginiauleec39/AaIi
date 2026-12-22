@@ -26,11 +26,9 @@ target_compile_definitions(study_sdl_platform INTERFACE
     STUDYSTEADY_PLATFORM_SDL3=1 PLATFORM_ANDROID=0 ANDROID_NDK_VER=27)
 target_compile_options(study_sdl_platform INTERFACE
     -Wno-invalid-offsetof -Wno-deprecated-declarations -fno-delete-null-pointer-checks)
-# Mobile GLES and desktop OpenGL are graphics capabilities, not SDK OS switches.
-if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    target_compile_definitions(study_sdl_platform INTERFACE
-        STUDYSTEADY_GL_ES=1 STUDYSTEADY_GL_API_LEVEL=18 __API_OPEN_GL_ES__=2)
-endif()
+# AaIi targets Android only: GLES via the NDK.
+target_compile_definitions(study_sdl_platform INTERFACE
+    STUDYSTEADY_GL_ES=1 STUDYSTEADY_GL_API_LEVEL=18 __API_OPEN_GL_ES__=2)
 target_link_libraries(study_sdl_platform INTERFACE SDL3::SDL3)
 
 set(ENTIS_SOURCE_GROUPS common/esl common/sakura
@@ -71,18 +69,7 @@ add_library(gls4_sdl STATIC ${SDL_SDK_SOURCES}
     native/platform/sdl/sdk_image_codec.cpp)
 target_include_directories(gls4_sdl PRIVATE "${STUDYSTEADY_ROOT}/vendor/official-tinygltf")
 target_link_libraries(gls4_sdl PUBLIC study_sdl_platform entis_game_files)
-if(ANDROID)
-    target_link_libraries(gls4_sdl PUBLIC GLESv1_CM GLESv2 GLESv3 log)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    find_library(STUDY_OPENGLES_FRAMEWORK OpenGLES REQUIRED)
-    target_link_libraries(gls4_sdl PUBLIC "${STUDY_OPENGLES_FRAMEWORK}")
-elseif(APPLE)
-    find_library(STUDY_OPENGL_FRAMEWORK OpenGL REQUIRED)
-    target_link_libraries(gls4_sdl PUBLIC "${STUDY_OPENGL_FRAMEWORK}")
-else()
-    find_package(OpenGL REQUIRED)
-    target_link_libraries(gls4_sdl PUBLIC OpenGL::GL OpenGL::GLU)
-endif()
+target_link_libraries(gls4_sdl PUBLIC GLESv1_CM GLESv2 GLESv3 log)
 file(GLOB LOQUATY_SOURCES CONFIGURE_DEPENDS "${STUDYSTEADY_ROOT}/vendor/official-loquaty/Loquaty/source/*.cpp")
 list(REMOVE_ITEM LOQUATY_SOURCES "${STUDYSTEADY_ROOT}/vendor/official-loquaty/Loquaty/source/loquaty_file.cpp")
 list(APPEND LOQUATY_SOURCES "${SDL_SDK_OVERLAY}/loquaty/loquaty_file.cpp")

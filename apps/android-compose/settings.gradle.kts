@@ -1,4 +1,4 @@
-// EGLS — Android launcher for the self-developed Windows runtime.
+// AaIi — Android multi-runtime game environment.
 // Standalone Gradle build: the Compose UI lives in :app, while the shared
 // Java game-library classes are compiled straight from ../android/java.
 pluginManagement {
@@ -22,7 +22,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "EGLS"
+rootProject.name = "AaIi"
 // :backdrop is the vendored Kyant0/AndroidLiquidGlass library (Liquid Glass).
 include(":app")
 include(":backdrop")

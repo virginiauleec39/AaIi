@@ -1,11 +1,9 @@
 # Synthetic tests remain available without original game data or diagnostic probes.
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    find_package(Threads REQUIRED)
-    add_executable(sdl_system_test EXCLUDE_FROM_ALL tests/integration/platform/system_test.cpp)
-    target_link_libraries(sdl_system_test PRIVATE gls4_sdl Threads::Threads)
-endif()
+find_package(Threads REQUIRED)
+add_executable(sdl_system_test EXCLUDE_FROM_ALL tests/integration/platform/system_test.cpp)
+target_link_libraries(sdl_system_test PRIVATE gls4_sdl Threads::Threads)
 
-if(NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+if(NOT ANDROID)
     add_executable(motion_atlas_projection_test EXCLUDE_FROM_ALL tests/unit/launcher/atlas_projection_test.cpp)
     target_include_directories(motion_atlas_projection_test PRIVATE "${STUDYSTEADY_ROOT}/native")
     add_executable(mobile_orientation_test EXCLUDE_FROM_ALL tests/unit/platform/mobile_orientation_test.cpp

@@ -20,13 +20,7 @@
 #include "platform/sdl/engine_settings.h"
 #include "platform/sdl/engine_overlay.h"
 #include "winedvlo/winedvlo.h"
-#if defined(SDL_PLATFORM_ANDROID)
 #include "platform/android/android_game_files.h"
-#endif
-#if defined(SDL_PLATFORM_IOS)
-#include "../ios/ios_launcher.h"
-#include "../../tests/integration/ios/ios_presentation_smoke.h"
-#endif
 #include "platform/gl.h"
 #include <algorithm>
 #include <atomic>
@@ -39,38 +33,12 @@
 #include <vector>
 #include <stdexcept>
 
-#if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
-// AaIi Linux: 启动内置 AliceHub 运行时需要的 POSIX 头文件。
-#include <cerrno>
-#include <cstdlib>
-#include <cstring>
-#include <functional>
-#include <set>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <unistd.h>
-extern char** environ;
-#endif
 
 SakuraGL::SGLError sglStaticInitialize() { return SakuraGL::sglErrSuccess; }
 SakuraGL::SGLError sglStaticFinalize() { return SakuraGL::sglErrSuccess; }
 
 namespace {
 bool cliMode = false;
-#if defined(SDL_PLATFORM_IOS)
-std::atomic<bool> iosBackground{false};
-bool IOSLifecycleEvent(void*, SDL_Event* event) {
-    if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND || event->type == SDL_EVENT_DID_ENTER_BACKGROUND) {
-        iosBackground.store(true, std::memory_order_release);
-        // iOS can suspend us before the next event-poll iteration. Finish any
-        // submitted GL commands while the app is still allowed to use GLES.
-        if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND && SDL_GL_GetCurrentContext()) glFinish();
-    } else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND) {
-        iosBackground.store(false, std::memory_order_release);
-    }
-    return true;
-}
-#endif
 namespace fs = std::filesystem;
 std::string ReadAsset(const std::string& root, const char* relative) {
     const auto path = root.empty() ? std::string(relative) : (fs::path(root) / relative).string();
@@ -178,275 +146,6 @@ void CaptureFrame(SDL_Window* window, void* userdata) {
     }
     SDL_Log("Frame capture %s: %s", capture.saved ? "saved" : "failed", capture.path.c_str());
 }
-#if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
-// ---------------------------------------------------------------------------
-// AaIi Linux：AliceSoft 运行时（AliceHub 的 xsystem4 / xsystem35 / system3）
-// 识别规则与 Android 版 AliceSoftRuntime.detectEngineNames 相同：
-//   System 1-3  : (adisk|gdisk|agame).dat + (acg|acg0|acg3).dat
-//   System 3.5-3.9: system39.ini / system39.ain / *sa.ald / *sa_chs.ald / adisk.ald
-//   System 4.x  : 任何非 system39.ain 的 .ain，或标准启动 ini
-// 游戏目录带有 cotopha.xml / entis-launcher.xml / *.noa / *.csx 时仍交给 EGLS 运行时。
-// ---------------------------------------------------------------------------
-namespace alice_linux {
-std::string Lower(std::string value) {
-    for (auto& c : value) c = char(std::tolower(static_cast<unsigned char>(c)));
-    return value;
-}
-bool EndsWith(const std::string& value, const char* suffix) {
-    const std::string s(suffix);
-    return value.size() >= s.size() && value.compare(value.size() - s.size(), s.size(), s) == 0;
-}
-bool IsEglsConfig(const std::string& lower) {
-    return lower == "cotopha.xml" || lower == "entis-launcher.xml" || EndsWith(lower, ".noa") || EndsWith(lower, ".csx");
-}
-bool IsStandardBootIni(const std::string& lower) {
-    return lower == "alicestart.chs" || lower == "alicestart.ini" || lower == "alicestart2.ini" || lower == "system40.ini";
-}
-bool IsRegularFile(const fs::path& path) {
-    std::error_code ec; return fs::is_regular_file(path, ec);
-}
-// 顶层 + 一层子目录的文件名（部分 AliceSoft 游戏把数据放在子目录里）。
-std::vector<std::string> CollectNames(const fs::path& root) {
-    std::vector<std::string> names;
-    std::error_code ec;
-    for (fs::directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
-        std::error_code fec;
-        if (it->is_directory(fec)) {
-            std::error_code sec;
-            for (fs::directory_iterator sub(it->path(), fs::directory_options::skip_permission_denied, sec), send;
-                 !sec && sub != send; sub.increment(sec)) {
-                std::error_code rec;
-                if (sub->is_regular_file(rec)) names.push_back(sub->path().filename().string());
-            }
-        } else {
-            names.push_back(it->path().filename().string());
-        }
-    }
-    return names;
-}
-std::string DetectEngine(const std::vector<std::string>& names) {
-    bool legacy3 = false, acg = false, has4 = false, has35 = false;
-    for (const auto& raw : names) {
-        const std::string name = Lower(raw);
-        if (name == "adisk.dat" || name == "gdisk.dat" || name == "agame.dat") legacy3 = true;
-        if (name == "acg.dat" || name == "acg0.dat" || name == "acg3.dat") acg = true;
-        if ((EndsWith(name, ".ain") && name != "system39.ain") || IsStandardBootIni(name)) has4 = true;
-        if (name == "system39.ini" || name == "system39.ain" || EndsWith(name, "sa.ald") ||
-            EndsWith(name, "sa_chs.ald") || name == "adisk.ald") has35 = true;
-    }
-    const bool hasLegacy3 = legacy3 && acg;
-    if (hasLegacy3 && !has4 && !has35) return "system3";
-    if (has35 && !has4) return "xsystem35";
-    if (hasLegacy3 || has35 || has4) return "xsystem4";
-    return {};
-}
-std::string EngineLabel(const std::string& engine) {
-    if (engine == "xsystem4") return "System 4.x";
-    if (engine == "xsystem35") return "System 3.5–3.9";
-    return "System 1–3";
-}
-std::string FindFont(const fs::path& share, std::initializer_list<const char*> relatives) {
-    for (const char* relative : relatives) {
-        const fs::path candidate = share / relative;
-        if (IsRegularFile(candidate)) return candidate.string();
-    }
-    return {};
-}
-std::vector<std::string> BuildEnvironment(const std::vector<std::pair<std::string, std::string>>& overrides) {
-    std::set<std::string> replaced;
-    for (const auto& item : overrides) replaced.insert(item.first);
-    std::vector<std::string> environment;
-    for (char** entry = ::environ; entry && *entry; ++entry) {
-        std::string text(*entry);
-        const auto equals = text.find('=');
-        if (equals != std::string::npos && replaced.count(text.substr(0, equals))) continue;
-        environment.push_back(std::move(text));
-    }
-    for (const auto& item : overrides) environment.push_back(item.first + "=" + item.second);
-    return environment;
-}
-std::string SaveFolderFor(const std::string& localRoot, const std::string& gameRoot) {
-    const size_t hashValue = std::hash<std::string>{}(gameRoot);
-    char buffer[40];
-    std::snprintf(buffer, sizeof(buffer), "%016zx", hashValue);
-    const fs::path save = fs::path(localRoot) / "alicehub" / "saves" / buffer;
-    std::error_code ec; fs::create_directories(save, ec);
-    return save.string();
-}
-// 返回 >= 0：游戏已交给 AliceHub 运行时，值为退出码；返回 -1：不是 AliceSoft 游戏，继续 EGLS。
-int TryLaunch(const fs::path& gameRootPath, const std::string& localRoot, const std::string& engineOverride) {
-    const std::string gameRoot = gameRootPath.string();
-    const auto names = CollectNames(gameRootPath);
-    for (const auto& name : names) if (IsEglsConfig(Lower(name))) return -1;
-    std::string engine = DetectEngine(names);
-    if (engineOverride == "xsystem4" || engineOverride == "xsystem35" || engineOverride == "system3") engine = engineOverride;
-    else if (engineOverride != "auto" && engine.empty()) return -1;
-    if (engine.empty()) return -1;
-    const char* baseRaw = SDL_GetBasePath();
-    if (!baseRaw) return -1;
-    const fs::path base(baseRaw);
-    SDL_free(const_cast<char*>(baseRaw));
-    const fs::path aliceRoot = base / "alicehub";
-    const fs::path binary = aliceRoot / engine;
-    const fs::path share = aliceRoot / "share" / "alicehub";
-    if (!IsRegularFile(binary)) {
-        const std::string message = "检测到 AliceSoft 游戏（" + EngineLabel(engine) + "），但此 Linux 版本未内置 AliceHub 运行时（缺少 " +
-            binary.string() + "）。";
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", message.c_str());
-        if (!cliMode) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "AaIi", message.c_str(), nullptr);
-        return 1;
-    }
-    const std::string save = SaveFolderFor(localRoot, gameRoot);
-    std::vector<std::string> args;
-    args.push_back(binary.string());
-    if (engine == "xsystem4") {
-        args.push_back("--save-folder"); args.push_back(save);
-        args.push_back("--save-format=rsm");
-        args.push_back("--joypad");
-        // 启动目标：有标准启动 ini 传目录；否则按名字排序的第一个 .ain；再否则目录。
-        std::vector<std::string> files;
-        std::error_code ec;
-        for (fs::directory_iterator it(gameRootPath, fs::directory_options::skip_permission_denied, ec), end;
-             !ec && it != end; it.increment(ec)) {
-            std::error_code fec;
-            if (!it->is_regular_file(fec)) continue;
-            const std::string name = it->path().filename().string();
-            if (!name.empty() && name[0] == '.') continue;
-            files.push_back(name);
-        }
-        std::sort(files.begin(), files.end(), [](const std::string& a, const std::string& b) { return Lower(a) < Lower(b); });
-        bool standardIni = false;
-        for (const auto& name : files) if (IsStandardBootIni(Lower(name))) { standardIni = true; break; }
-        std::string target = gameRoot;
-        if (!standardIni) {
-            for (const auto& name : files) {
-                if (EndsWith(Lower(name), ".ain")) { target = (gameRootPath / name).string(); break; }
-            }
-        }
-        args.push_back(target);
-    } else if (engine == "xsystem35") {
-        args.push_back("-gamedir"); args.push_back(gameRoot);
-        args.push_back("-savedir"); args.push_back(save);
-        std::string descriptor;
-        std::error_code ec;
-        for (fs::directory_iterator it(gameRootPath, fs::directory_options::skip_permission_denied, ec), end;
-             !ec && it != end; it.increment(ec)) {
-            std::error_code fec;
-            if (!it->is_regular_file(fec)) continue;
-            const std::string name = it->path().filename().string();
-            if (Lower(name) == "xsystem35.gr") { descriptor = name; if (name == "xsystem35.gr") break; }
-        }
-        if (!descriptor.empty()) { args.push_back("-gamefile"); args.push_back(descriptor); }
-        bool system39 = false;
-        for (const auto& name : names) {
-            const std::string lower = Lower(name);
-            if (lower == "system39.ini" || lower == "system39.ain") { system39 = true; break; }
-        }
-        if (system39) { args.push_back("-saveformat"); args.push_back("system39"); }
-    } else {
-        args.push_back("-gamedir"); args.push_back(gameRoot);
-        args.push_back("-savedir"); args.push_back(save + "/");
-    }
-    std::vector<char*> argv;
-    argv.reserve(args.size() + 1);
-    for (auto& argument : args) argv.push_back(argument.data());
-    argv.push_back(nullptr);
-
-    const std::string gothic4 = FindFont(share, {"fonts/VL-Gothic-Regular.ttf"});
-    const std::string mincho4 = FindFont(share, {"fonts/HanaMinA.ttf", "fonts/mincho.ttf"});
-    const std::string gothic35 = FindFont(share, {"fonts/MTLc3m.ttf", "fonts/VL-Gothic-Regular.ttf"});
-    const std::string mincho35 = FindFont(share, {"fonts/mincho.ttf", "fonts/HanaMinA.ttf"});
-    const std::string fallback = FindFont(share, {"fonts/HanaMinA.ttf"});
-    const std::string soundfont = FindFont(share, {"soundfonts/TimGM6mb.sf2"});
-    std::vector<std::pair<std::string, std::string>> overrides;
-    const char* oldLibraryPath = std::getenv("LD_LIBRARY_PATH");
-    overrides.push_back({"LD_LIBRARY_PATH", (aliceRoot / "lib").string() +
-        (oldLibraryPath && *oldLibraryPath ? std::string(":") + oldLibraryPath : std::string())});
-    overrides.push_back({"XSYS4_DATA_DIR", share.string()});
-    overrides.push_back({"ALICEHUB_SYSTEM3_DATA_DIR", share.string()});
-    overrides.push_back({"XSYSTEM4_HOME", save});
-    if (!gothic4.empty()) overrides.push_back({"XSYSTEM4_FONT_GOTHIC", gothic4});
-    if (!mincho4.empty()) {
-        overrides.push_back({"XSYSTEM4_FONT_MINCHO", mincho4});
-        overrides.push_back({"XSYSTEM4_FONT_FALLBACK", fallback.empty() ? mincho4 : fallback});
-    }
-    if (!gothic35.empty()) overrides.push_back({"XSYSTEM35_FONT_GOTHIC", gothic35});
-    if (!mincho35.empty()) {
-        overrides.push_back({"XSYSTEM35_FONT_MINCHO", mincho35});
-        overrides.push_back({"XSYSTEM35_FONT_FALLBACK", fallback.empty() ? mincho35 : fallback});
-    }
-    if (!soundfont.empty()) overrides.push_back({"XSYSTEM35_SOUNDFONT", soundfont});
-    auto environment = BuildEnvironment(overrides);
-    std::vector<char*> envp;
-    envp.reserve(environment.size() + 1);
-    for (auto& entry : environment) envp.push_back(entry.data());
-    envp.push_back(nullptr);
-
-    SDL_Log("AaIi AliceSoft runtime: engine=%s game=%s save=%s", engine.c_str(), gameRoot.c_str(), save.c_str());
-    pid_t pid = 0;
-    const int spawned = posix_spawn(&pid, binary.c_str(), nullptr, nullptr, argv.data(), envp.data());
-    if (spawned != 0) {
-        const std::string message = "无法启动 " + binary.string() + "：" + std::strerror(spawned);
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", message.c_str());
-        if (!cliMode) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "AaIi", message.c_str(), nullptr);
-        return 1;
-    }
-    int status = 0;
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
-    return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
-}
-} // namespace alice_linux
-#endif
-#if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
-bool ChooseGameDirectory(std::string& path) {
-    struct Selection { std::string path; std::atomic<bool> done{false}; } selection;
-    SDL_ShowOpenFolderDialog([](void* userdata, const char* const* files, int) {
-        auto& choice = *static_cast<Selection*>(userdata);
-        if (files && files[0]) choice.path = files[0];
-        choice.done.store(true, std::memory_order_release);
-    }, &selection, nullptr, nullptr, false);
-    while (!selection.done.load(std::memory_order_acquire)) {
-        SDL_Event event;
-        while (SDL_PollEvent(&event)) {}
-        SDL_Delay(10);
-    }
-    if (selection.path.empty()) return false;
-    path = selection.path;
-    return true;
-}
-bool ChooseLibraryGame(const fs::path& library, const fs::path& legacy, std::string& path) {
-    std::vector<std::string> games;
-    auto add = [&](const std::string& value) {
-        if (!value.empty() && value.find('\n') == std::string::npos && fs::is_directory(value) &&
-            std::find(games.begin(), games.end(), value) == games.end()) games.push_back(value);
-    };
-    std::ifstream input(library); std::string value;
-    while (std::getline(input, value)) add(value);
-    if (games.empty()) { std::ifstream previous(legacy / "game-directory.txt"); if (std::getline(previous, value)) add(value); }
-    if (!games.empty()) {
-        std::vector<SDL_MessageBoxButtonData> buttons;
-        // Display paths as well as names so equally named directories are distinguishable.
-        for (size_t i = 0; i < games.size(); ++i) buttons.push_back({0, int(i + 1), games[i].c_str()});
-        buttons.push_back({SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, "Choose another game folder"});
-        buttons.push_back({SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, -1, "Cancel"});
-        SDL_MessageBoxData box{SDL_MESSAGEBOX_INFORMATION, nullptr, "AaIi",
-            "Choose a game（EGLS / AliceSoft 自动识别）", int(buttons.size()), buttons.data(), nullptr};
-        int chosen = -1;
-        if (!SDL_ShowMessageBox(&box, &chosen)) throw std::runtime_error(SDL_GetError());
-        if (chosen < 0) return false;
-        if (chosen > 0) { path = games.at(size_t(chosen - 1)); return true; }
-    }
-    if (!ChooseGameDirectory(path)) return false;
-    // A selection is remembered only after the native configuration is validated.
-    return true;
-}
-void RememberGame(const fs::path& library, const std::string& path) {
-    if (path.find('\n') != std::string::npos || path.find('\r') != std::string::npos) return;
-    std::ifstream input(library); std::string existing;
-    while (std::getline(input, existing)) if (existing == path) return;
-    std::ofstream output(library, std::ios::app); output << path << '\n';
-}
-#endif
 }
 
 static int RunApplication(int argc, char** argv) {
@@ -464,33 +163,15 @@ static int RunApplication(int argc, char** argv) {
     InstallStdoutLogging();
     // 引擎日志环：日志显示（HUD 下方日志面板）读取，同时继续转发到 logcat。
     InstallEngineLogCapture();
-#if defined(SDL_PLATFORM_IOS)
-    if (cliMode) {
-        std::fputs("IOS_DIAGNOSTIC_SDL_READY\n", stderr);
-        std::fflush(stderr);
-    }
-    iosBackground.store(false, std::memory_order_release);
-    if (!SDL_AddEventWatch(IOSLifecycleEvent, nullptr)) throw std::runtime_error(SDL_GetError());
-#endif
     SystemPaths paths;
     const char* preference = SDL_GetPrefPath("EntisGLS", "Launcher");
     if (!preference) { SDL_Quit(); return 1; }
     paths.localRoot = preference;
     SDL_free(const_cast<char*>(preference));
     paths.storageRoot = paths.localRoot;
-#if defined(SDL_PLATFORM_ANDROID)
     paths.storageRoot = SDL_GetAndroidExternalStoragePath();
     paths.localRoot = SDL_GetAndroidInternalStoragePath();
     paths.gameRoot = paths.storageRoot + "/game";
-#else
-    paths.assetsRoot = (std::filesystem::path(SDL_GetBasePath()) / "assets").string();
-    paths.gameRoot = (std::filesystem::path(SDL_GetBasePath()) / "game").string();
-#if defined(SDL_PLATFORM_IOS)
-    const char* documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
-    if (!documents) throw std::runtime_error(SDL_GetError());
-    paths.storageRoot = documents;
-#endif
-#endif
     std::wstring runtimeArguments;
     double exitAfter = 0;
     FrameCapture capture;
@@ -502,27 +183,17 @@ static int RunApplication(int argc, char** argv) {
     std::optional<uint32_t> commandLineKey;
     std::optional<std::string> saveKey;
     std::string registryFile;          // --registry-file: per-game Windows registry store
-    std::string aliceEngineOverride = "auto"; // --alice-engine: auto|xsystem4|xsystem35|system3（Linux 强制指定 AliceSoft 引擎）
     std::string logFile;               // --log-file: mirror every engine log line (启动日志)
     // 自定义字体（EGLS 1.3）：可重复传入，每个是启动器复制到应用私有目录的
     // TTF/OTF/TTC/OTC 文件绝对路径。按顺序应用，后一个覆盖前一个的同名字形。
     std::vector<std::string> userFonts;
     // EGLS 引擎设置（Engine settings）：由 GameActivity 从 "egls_engine" 偏好传入。
     study::platform::sdl::EngineSettings engineSettings;  // --renderer / --hud / --fps-limit / --log-overlay
-    bool configureGame = false;
-#if defined(SDL_PLATFORM_IOS)
-    bool librarySmoke = false, presentationSmoke = false;
-#endif
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--legacy-local-data") { /* Accepted for older launch scripts; save location is always game/savedata. */ }
-#if defined(SDL_PLATFORM_IOS)
-        else if (argument == "--library-smoke") { librarySmoke = true; cliMode = true; }
-        else if (argument == "--ios-presentation-smoke") { presentationSmoke = true; cliMode = true; }
-#endif
         else if (argument == "--inspect-game") { inspectOnly = true; cliMode = true; }
         else if (argument == "--trace-file-io") SetGameFileMetricsEnabled(true);
-        else if (argument == "--configure-game") configureGame = true;
         else if (i + 1 < argc && argument == "--psb-key") {
             commandLineKey = entis::launcher::ParsePsbKey(argv[++i]);
             if (!commandLineKey) throw std::runtime_error("--psb-key requires an unsigned integer");
@@ -551,7 +222,6 @@ static int RunApplication(int argc, char** argv) {
             if (engineSettings.fpsLimit > 240) engineSettings.fpsLimit = 240;
         } else if (i + 1 < argc && argument == "--log-overlay") { engineSettings.logOverlay = std::atoi(argv[++i]) != 0; }
         else if (i + 1 < argc && argument == "--config") explicitConfig = argv[++i];
-        else if (i + 1 < argc && argument == "--alice-engine") { aliceEngineOverride = argv[++i]; }
         else if (argument == "--self-test" || argument == "--window-probe" ||
             argument == "--emote-probe" || argument == "--image-export-probe" ||
             argument == "--opening-probe") {
@@ -591,13 +261,6 @@ static int RunApplication(int argc, char** argv) {
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Ignoring unknown argument: %s", argv[i]);
         }
     }
-#if defined(SDL_PLATFORM_IOS)
-    if (presentationSmoke) {
-        const int result = RunIOSPresentationSmoke();
-        SDL_Quit();
-        return result;
-    }
-#endif
     const fs::path applicationData = paths.localRoot;
     fs::create_directories(applicationData);
     if (!logFile.empty()) {
@@ -614,34 +277,8 @@ static int RunApplication(int argc, char** argv) {
     SDL_Log("EGLS engine settings: renderer=%s hud=%d fps_limit=%d log_overlay=%d",
         study::platform::sdl::RendererBackendName(engineSettings.renderer), int(engineSettings.hud),
         engineSettings.fpsLimit, int(engineSettings.logOverlay));
-    fs::path legacyData;
-#if defined(SDL_PLATFORM_IOS)
-    if (!explicitGameDirectory && !ChooseIOSLibraryGame(paths.storageRoot, paths.gameRoot,
-            librarySmoke ? (exitAfter > 0 ? exitAfter : 3) : 0)) {
-        SDL_Quit(); return 0;
-    }
-#endif
-#if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
-    if (char* old = SDL_GetPrefPath("StudySteady", "StudySteady")) { legacyData = old; SDL_free(old); }
-    const auto library = applicationData / "game-library.txt";
-    if (!explicitGameDirectory && !ChooseLibraryGame(library, legacyData, paths.gameRoot)) {
-        SDL_Quit(); return 0;
-    }
-    // AaIi：自动识别引擎。AliceSoft 游戏交给内置的 AliceHub 运行时（不复制、原目录运行）；
-    // 不是 AliceSoft（或带 EGLS 配置）则继续走下面的 EGLS 运行时。
-    if (!inspectOnly) {
-        const int aliceStatus = alice_linux::TryLaunch(paths.gameRoot, paths.localRoot, aliceEngineOverride);
-        if (aliceStatus >= 0) {
-            if (!explicitGameDirectory) RememberGame(library, paths.gameRoot);
-            SDL_Quit();
-            return aliceStatus;
-        }
-    }
-#endif
-#if defined(SDL_PLATFORM_ANDROID)
     ConfigureAndroidGameFiles(paths.gameRoot);
     struct GameFilesSession { ~GameFilesSession() { entis::io::SetBackend({}, {}); } } gameFilesSession;
-#endif
     const bool knownStudySteady = study::launcher::IsKnownStudySteady(paths.gameRoot);
     entis::launcher::GameLaunchConfig game;
     try { game = entis::launcher::DiscoverGame(paths.gameRoot, explicitConfig); }
@@ -675,9 +312,6 @@ static int RunApplication(int argc, char** argv) {
         if (!skipped.empty())
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "AaIi", skipped.c_str(), nullptr);
     }
-#if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
-    if (!explicitGameDirectory) RememberGame(library, paths.gameRoot);
-#endif
     if (inspectOnly) { std::puts(game.normalizedXml.c_str()); SDL_Quit(); return 0; }
     if (saveKey) {
         entis::launcher::WritePsbKeyOverride(paths.localRoot,
@@ -685,22 +319,6 @@ static int RunApplication(int argc, char** argv) {
         SDL_Log("Per-game PSB override %s", *saveKey == "auto" ? "cleared" : "saved");
         SDL_Quit(); return 0;
     }
-#if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
-    if (configureGame) { entis::launcher::ShowPsbKeySettings(paths.localRoot, game.title); SDL_Quit(); return 0; }
-    if (!explicitGameDirectory && !cliMode) {
-        for (;;) {
-            const SDL_MessageBoxButtonData choices[] = {
-                {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Launch"},
-                {0, 2, "PSB settings"}, {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel"}};
-            SDL_MessageBoxData box{SDL_MESSAGEBOX_INFORMATION, nullptr, "AaIi", game.title.c_str(), 3, choices, nullptr};
-            int selected = 0;
-            if (!SDL_ShowMessageBox(&box, &selected)) throw std::runtime_error(SDL_GetError());
-            if (selected == 0) { SDL_Quit(); return 0; }
-            if (selected == 1) break;
-            entis::launcher::ShowPsbKeySettings(paths.localRoot, game.title);
-        }
-    }
-#endif
     auto selectedKey = commandLineKey ? commandLineKey : entis::launcher::ReadPsbKeyOverride(paths.localRoot);
     if (!selectedKey) selectedKey = game.psbKey;
     entis::launcher::SetGamePsbKeyResolver(std::make_shared<entis::launcher::PsbKeyResolver>(paths.gameRoot, paths.localRoot, selectedKey));
@@ -746,13 +364,7 @@ static int RunApplication(int argc, char** argv) {
             ProcessWindowEvent(event);
         }
         // Keep servicing GL destruction/queued calls even after closing a window.
-#if defined(SDL_PLATFORM_IOS)
-        // UIKit forbids any GLES work after entering the background, including
-        // queued uploads and deletion tasks. Resume servicing them on return.
-        if (!iosBackground.load(std::memory_order_acquire)) DrawWindows();
-#else
         DrawWindows();
-#endif
         if (!psbFailure && entis::launcher::HasGamePsbKeyError()) {
             psbFailure = true;
             AbortLegacyGame();
@@ -786,34 +398,6 @@ static int RunApplication(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) {
-#if defined(SDL_PLATFORM_IOS)
-    // Identify smoke launches before SDL initialization. A startup failure must
-    // retain its exit code rather than entering the interactive library retry
-    // loop, and this marker distinguishes app startup from simctl attachment.
-    for (int i = 1; i < argc; ++i) {
-        if (SDL_strcmp(argv[i], "--library-smoke") == 0 ||
-            SDL_strcmp(argv[i], "--ios-presentation-smoke") == 0) {
-            cliMode = true;
-            std::fputs("IOS_DIAGNOSTIC_MAIN_ENTERED\n", stderr);
-            std::fflush(stderr);
-            break;
-        }
-    }
-    // A failed import/configuration must leave the library usable, and an
-    // ordinary game exit returns to it. Diagnostic launches retain exit codes.
-    for (;;) {
-        try {
-            const int result = RunApplication(argc, argv);
-            if (cliMode) return result;
-        } catch (const std::exception& error) {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "AaIi: %s", error.what());
-            if (SDL_WasInit(SDL_INIT_VIDEO) && !cliMode)
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "AaIi", error.what(), nullptr);
-            SDL_Quit();
-            if (cliMode) return 1;
-        }
-    }
-#else
     try { return RunApplication(argc, argv); }
     catch (const std::exception& error) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "AaIi: %s", error.what());
@@ -822,5 +406,4 @@ int main(int argc, char** argv) {
         SDL_Quit();
         return 1;
     }
-#endif
 }
