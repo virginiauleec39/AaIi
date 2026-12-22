@@ -64,7 +64,7 @@ object UpdateChecker {
             if (array != null) {
                 for (i in 0 until array.length()) array.optString(i).takeIf { it.isNotBlank() }?.let { notes += it }
             }
-            val url = root.optString("url", "https://github.com/virginiauleec39/EGLS")
+            val url = root.optString("url", "https://github.com/virginiauleec39/AaIi")
             return UpdateInfo(version, versionCode, notes, url)
         } finally {
             connection.disconnect()

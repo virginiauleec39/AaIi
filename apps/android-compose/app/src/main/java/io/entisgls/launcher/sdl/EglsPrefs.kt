@@ -197,7 +197,7 @@ object EglsPrefs {
 
     /** 更新系统读取的 update.json 地址（与仓库根目录的 update.json 同步）。 */
     const val UPDATE_MANIFEST_URL =
-        "https://raw.githubusercontent.com/virginiauleec39/EGLS/main/update.json"
+        "https://raw.githubusercontent.com/virginiauleec39/AaIi/main/update.json"
 
     /** Prefix of the per-game SharedPreferences file. */
     private const val ENGINE_PREFS_PREFIX = "egls_engine_"

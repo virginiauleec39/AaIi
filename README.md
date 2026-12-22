@@ -11,7 +11,7 @@ SDK 输入为 `EntisGLS/`，其中 `Cotopha/` 和 `EntisGLS3/` 提供引擎源�
 
 ## 开源与运行时仓库
 
-- **客户端源码**：[virginiauleec39/EGLS](https://github.com/virginiauleec39/EGLS)（本仓库）。应用内「设置 → 关于 → 免责声明」同样提供下方运行时仓库的可点击跳转。
+- **客户端源码**：[virginiauleec39/AaIi](https://github.com/virginiauleec39/AaIi)（本仓库）。应用内「设置 → 关于 → 免责声明」同样提供下方运行时仓库的可点击跳转。
 - **用户群组**：[t.me/aaiigame](https://t.me/aaiigame)
 - **免责声明**：本应用只提供本地运行环境与兼容层，不包含任何游戏本体；游戏版权归原厂商所有，各运行时遵循其原始许可证，使用本应用的风险由用户自行承担。
 
@@ -43,7 +43,7 @@ SDK 输入为 `EntisGLS/`，其中 `Cotopha/` 和 `EntisGLS3/` 提供引擎源�
 ### EGLS 1.0.0（构建号 1）
 
 - **版本号统一为 1.0.0**（`versionName 1.0.0` / `versionCode 1`，设置页与 `EglsPrefs.VERSION` 同步）。
-- **更新系统**：仓库根目录的 `update.json` 记录版本号、versionCode 与更新内容，并推送到 GitHub（`virginiauleec39/EGLS`）；应用启动时自动拉取并与本机 versionCode 比较，有新版本弹出更新内容对话框；「设置 → 更新 → 检查更新」可手动检查。
+- **更新系统**：仓库根目录的 `update.json` 记录版本号、versionCode 与更新内容，并推送到 GitHub（`virginiauleec39/AaIi`）；应用启动时自动拉取并与本机 versionCode 比较，有新版本弹出更新内容对话框；「设置 → 更新 → 检查更新」可手动检查。
 - **双运行时**：启动器现在同时内置两套运行时，按游戏在「引擎设置 → 运行时」中切换：
   - **EGLS**：SDL3 + EntisGLS 运行时（原逻辑不变）。
   - **AliceSoft 运行环境**：来自 AliceHub（GPL v2，`vendor/alicehub/`）的 SDL2 运行时与三个引擎 `libsystem3.so`（System 1–3）、`libxsystem35.so`（System 3.5–3.9）、`libxsystem4.so`（System 4.x），新增 `AliceSoftActivity`；引擎数据（`shaders/`、`fonts/`、`mda/`，来自 AliceHub 发行版 APK 的 `assets/`，放在 `vendor/alicehub/assets/`）随应用打包；引擎默认按游戏目录自动识别，也可在设置中强制指定；存档位于应用存储 `alicehub/saves/<id>`，自定义字体同时生效，启动日志写入「启动日志」。
