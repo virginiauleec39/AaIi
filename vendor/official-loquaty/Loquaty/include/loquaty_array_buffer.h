@@ -1,4 +1,5 @@
-﻿
+#include <cstring>
+
 #ifndef	__LOQUATY_ARRAY_BUFFER_H__
 #define	__LOQUATY_ARRAY_BUFFER_H__	1
 

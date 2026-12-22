@@ -907,8 +907,10 @@ ESLError ECSStructure::AddNewVariable
 	int	i = FindVariableIndex( pwszName ) ;
 	if ( i >= 0 )
 	{
-//		m_varArray.SetAt( i, pObj ) ;
-		return	ESLErrorMsg( "二重にメンバ変数を定義しています。" ) ;
+		// Executing an image twice re-declares its members; replace the
+		// previous value instead of failing the whole context.
+		m_varArray.SetAt( i, pObj ) ;
+		return	eslErrSuccess ;
 	}
 	else
 	{

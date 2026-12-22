@@ -489,7 +489,7 @@ int ShowMessageBox(const wchar_t* message, const wchar_t* caption, int style) {
     case msgboxStyleAbortRetryIgnore: add(msgboxResultAbort, "Abort", SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT); add(msgboxResultRetry, "Retry", SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT); add(msgboxResultIgnore, "Ignore"); break;
     default: return errNotSupported;
     }
-    const std::string title = caption ? UTF8(caption) : "EntisGLS Launcher";
+    const std::string title = caption ? UTF8(caption) : "Yosuga";
     const std::string text = UTF8(message);
     struct Request { SDL_MessageBoxData data; int result = -1; bool success = false; std::string error; } request{};
     request.data = {SDL_MESSAGEBOX_INFORMATION, dialogParent.load(), title.c_str(), text.c_str(), static_cast<int>(buttons.size()), buttons.data(), nullptr};

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- EGLS launcher icon: the artwork is the full-bleed adaptive background
+     (the launcher applies its own circle / squircle mask). The foreground
+     layer is intentionally empty. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_art" />
+    <foreground android:drawable="@android:color/transparent" />
+</adaptive-icon>

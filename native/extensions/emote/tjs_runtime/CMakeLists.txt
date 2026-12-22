@@ -206,3 +206,9 @@ if(ENTISGLS_BUILD_DIAGNOSTICS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
         endif()
     endforeach()
 endif()
+
+# AaIi Linux (GNU ld): motion_player_cpu 与 motion_player_scene 互相引用；GNU ld 只扫描
+# 一次静态库，CMake 遇到静态库成环时会自动在链接行重复列出它们，从而解析全部符号。
+if(UNIX AND NOT ANDROID AND NOT APPLE)
+    target_link_libraries(motion_player_cpu PUBLIC motion_player_scene)
+endif()

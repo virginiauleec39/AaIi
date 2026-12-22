@@ -1,6 +1,7 @@
 #include "runtime/cotopha_port/legacy_file.h"
 #include <algorithm>
 #include <cstring>
+#include <climits>
 #include <limits>
 
 // ESLFileObject/EMemoryFile preserve the SDK interfaces and ownership rules.

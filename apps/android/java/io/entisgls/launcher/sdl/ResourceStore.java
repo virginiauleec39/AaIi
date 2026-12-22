@@ -15,11 +15,11 @@ import java.util.UUID;
 import org.json.JSONObject;
 
 /** App-owned game library. Only native code decides whether a game is supported. */
-final class ResourceStore {
+public final class ResourceStore {
     static final String LEGACY_ID = "legacy";
     static final String ENTRY = "entry.json";
 
-    static final class Game {
+    public static final class Game {
         final String id;
         final String name;
         final File directory;
@@ -34,19 +34,35 @@ final class ResourceStore {
         @Override public String toString() { return name; }
     }
 
-    static File storageRoot(Context context) throws IOException {
+    public static File storageRoot(Context context) throws IOException {
         File root = context.getExternalFilesDir(null);
         if (root == null) throw new IOException("应用资源存储暂不可用，请稍后重试。");
         return root;
     }
 
-    static File localRoot(Context context) throws IOException {
+    /**
+     * Every volume the app may keep a library on: internal app storage plus the
+     * app directory of each external volume (SD card, USB / CD-card readers).
+     * Games imported from any of those volumes are found by {@link #games}.
+     */
+    public static List<File> storageRoots(Context context) throws IOException {
+        ArrayList<File> roots = new ArrayList<>();
+        File[] external = context.getExternalFilesDirs(null);
+        if (external != null) {
+            for (File dir : external) if (dir != null) roots.add(dir);
+        }
+        File local = localRoot(context);
+        if (!roots.contains(local)) roots.add(local);
+        return roots;
+    }
+
+    public static File localRoot(Context context) throws IOException {
         File root = context.getFilesDir();
         privateDirectory(root);
         return root;
     }
 
-    static void privateDirectory(File directory) throws IOException {
+    public static void privateDirectory(File directory) throws IOException {
         if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("无法创建应用目录。");
         try { Os.chmod(directory.getAbsolutePath(), 0700); }
         catch (ErrnoException error) {
@@ -56,20 +72,27 @@ final class ResourceStore {
         }
     }
 
-    static boolean validId(String id) {
+    public static boolean validId(String id) {
         return id != null && (LEGACY_ID.equals(id) || id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"));
     }
 
-    static List<Game> games(Context context) throws IOException {
+    public static List<Game> games(Context context) throws IOException {
         ResourceImporter.recoverIfNeeded(context);
-        File root = storageRoot(context);
         ArrayList<Game> games = new ArrayList<>();
-        File previous = new File(root, "game");
-        if (previous.isDirectory()) games.add(new Game(LEGACY_ID, "已有游戏（旧版资源）", previous, true));
-        readLibrary(new File(root, "library"), games);
-        readLibrary(new File(localRoot(context), "library"), games);
+        // Scan every volume so libraries on an SD card are visible as well.
+        for (File root : storageRoots(context)) {
+            File previous = new File(root, "game");
+            if (previous.isDirectory() && !hasGame(games, LEGACY_ID))
+                games.add(new Game(LEGACY_ID, "已有游戏（旧版资源）", previous, true));
+            readLibrary(new File(root, "library"), games);
+        }
         Collections.sort(games, (left, right) -> left.name.compareToIgnoreCase(right.name));
         return games;
+    }
+
+    private static boolean hasGame(List<Game> games, String id) {
+        for (Game game : games) if (game.id.equals(id)) return true;
+        return false;
     }
 
     private static void readLibrary(File library, List<Game> games) throws IOException {
@@ -98,7 +121,7 @@ final class ResourceStore {
         }
     }
 
-    static Game registerTree(Context context, Uri tree, String name) throws IOException {
+    public static Game registerTree(Context context, Uri tree, String name) throws IOException {
         for (Game game : games(context)) if (tree.equals(game.tree)) return game;
         String id = UUID.randomUUID().toString();
         File directory = new File(new File(localRoot(context), "library"), id);
@@ -111,19 +134,29 @@ final class ResourceStore {
         return new Game(id, name, new File("/__entis_saf__/" + id), false, tree);
     }
 
-    static Game game(Context context, String id) throws IOException {
+    public static Game game(Context context, String id) throws IOException {
         if (!validId(id)) throw new IOException("请选择要启动的游戏。");
         for (Game game : games(context)) if (game.id.equals(id)) return game;
         throw new IOException("所选游戏已不可用，请重新选择文件夹。");
     }
 
-    static boolean configurationCandidate(String name) {
+    public static boolean configurationCandidate(String name) {
         String lower = name.toLowerCase(Locale.ROOT);
-        return lower.equals("cotopha.xml") || lower.equals("entis-launcher.xml") || lower.endsWith(".exe") || lower.endsWith(".csx") || lower.endsWith(".noa");
+        return lower.equals("cotopha.xml") || lower.equals("entis-launcher.xml") || lower.endsWith(".exe")
+            || lower.endsWith(".csx") || lower.endsWith(".noa") || lower.endsWith(".ypf") || aliceSoftCandidate(lower);
+    }
+
+    /** AliceSoft (AliceHub) engine markers: System 1–4 data / scripts / boot ini. */
+    private static boolean aliceSoftCandidate(String lower) {
+        return lower.endsWith(".ain") || lower.endsWith(".ald")
+            || lower.equals("alicestart.chs") || lower.equals("alicestart.ini") || lower.equals("alicestart2.ini")
+            || lower.equals("system40.ini") || lower.equals("system39.ini")
+            || lower.equals("adisk.dat") || lower.equals("gdisk.dat") || lower.equals("agame.dat")
+            || lower.equals("acg.dat") || lower.equals("acg0.dat") || lower.equals("acg3.dat");
     }
 
     /** Check permissions as the app, without claiming to recognize an engine. */
-    static String readiness(Context context, Game game) {
+    public static String readiness(Context context, Game game) {
         if (game == null) return "请选择一个游戏，或添加游戏文件夹。";
         try {
             if (game.tree != null) {
@@ -149,6 +182,7 @@ final class ResourceStore {
                 if (entries == null) throw new IOException("无法读取游戏目录。");
                 for (File file : entries)
                     if (file.isFile() && file.length() > 0 && configurationCandidate(file.getName())) candidate = true;
+                if (!candidate && new File(game.directory, "spt/sys.spt").isFile()) candidate = true;
                 if (!candidate) return "未找到启动配置候选。请选择直接包含游戏 EXE、cotopha.xml、entis-launcher.xml、.csx 或 .noa 的目录。";
             }
             localRoot(context);

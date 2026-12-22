@@ -3343,6 +3343,7 @@ ESLError ECSContext::ExecuteElement( void )
 	int				nIndex ;
 	BYTE *			pImage = m_pcsxi->m_pImage ;
 	const wchar_t *	pwszElementName = NULL ;
+	ECSString *		pstrElement = NULL ;
 	CSVariableType	csvtType = (CSVariableType) pImage[m_ip ++] ;
 	if ( csvtType == csvtInteger )
 	{
@@ -3352,7 +3353,8 @@ ESLError ECSContext::ExecuteElement( void )
 	}
 	else if ( csvtType == csvtString )
 	{
-		ECSString *	pstrElement = GetStringLiteralObject() ;
+		pstrElement = GetStringLiteralObject() ;
+		if ( pstrElement ) { pwszElementName = (const wchar_t *) pstrElement->m_varStr ; }
 		err = pObj->GetVariableIndex( nIndex, pstrElement->m_varStr ) ;
 	}
 	else
@@ -3365,6 +3367,9 @@ ESLError ECSContext::ExecuteElement( void )
 		{
 			EString	strErrMsg = "ƒƒ“ƒoŽQÆF" ;
 			strErrMsg += EString(pwszElementName) ;
+			strErrMsg += " (object type: " ;
+			strErrMsg += EString(pObj->GetTypeName()) ;
+			strErrMsg += ")" ;
 			strErrMsg += "\n" ;
 			strErrMsg += GetESLErrorMsg(err) ;
 			m_strErrMsg = strErrMsg ;

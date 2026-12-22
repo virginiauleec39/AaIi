@@ -35,6 +35,9 @@ struct GameLaunchConfig {
     // Dependency order: target aliases precede their users. Filters are absent
     // from normalizedXml and must be registered after openTypeFonts.
     std::vector<FontAlias> fontAliases;
+    // 用户自定义字体（EGLS 1.3）：启动器用 --user-font 逐个传入，按真实 family
+    // 注册后接管 MsgFont / ＭＳ ゴシック 等字体名（缺字回落到原字体）。
+    std::vector<std::string> userFonts;
     std::vector<std::string> warnings;
 };
 

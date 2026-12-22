@@ -2042,6 +2042,16 @@ ESLError ECSFile::Call_FindFileDirectory
     SSystem::SObjectArray<SSystem::SString> names;
     if (fDirectory) opener->ListSubDirectories(names,directory);
     else opener->ListSubFiles(names,directory);
+    {
+        auto toUtf8=[](const wchar_t* w){ SSystem::SString t(w?w:L""); const auto u=t.ToUTF8();
+            return std::string(reinterpret_cast<const char*>(u.GetConstArray()), u.GetLength()); };
+        std::string listed;
+        for (size_t i=0;i<names.GetLength() && i<16;++i) { const auto* n=names.GetAt(i); if(n){ if(!listed.empty()) listed+=","; listed+=toUtf8(*n); } }
+        study::platform::LogPrint(study::platform::LogPriority::Info, "StudySteady",
+            "Legacy File.Find%s pattern=%s dir=%s wildcard=%s entries=%zu [%s]",
+            fDirectory?"Directory":"File", toUtf8(pattern).c_str(), toUtf8(directory).c_str(),
+            toUtf8(wildcard).c_str(), names.GetLength(), listed.c_str());
+    }
     for (size_t i=0;i<names.GetLength();++i) {
         const auto* name=names.GetAt(i);
         if (name && SSystem::SFileOpener::IsMatchWildCardTo(wildcard,*name))

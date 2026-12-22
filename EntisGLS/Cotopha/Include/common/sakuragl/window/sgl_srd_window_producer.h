@@ -36,6 +36,10 @@ namespace	SakuraGL
 		virtual ~SGLSoftwareRenderWindowProducer( void ) ;
 		// 表示領域更新
 		void UpdateVirtualViewRect( void ) ;
+		// EGLS software renderer: exposes the CPU-rendered ARGB32 frame so
+		// window_implementation.inc can upload it to a GL texture.
+		SGLImage &	GetPhysicalImage( void ) { return m_imgPhysical ; }
+		// EGLS: physical display image accessor for the software renderer.
 
 	public:	// SGLWindowViewProducer 実装
 		// 対応機能フラグ

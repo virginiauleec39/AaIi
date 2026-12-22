@@ -1,0 +1,45 @@
+{
+  "protocol": 1,
+  "label": "SystemNNN-Emberfall",
+  "scan": {
+    "match": "all",
+    "markers": ["spt/sys.spt"]
+  },
+  "settings": {
+    "version": 1,
+    "items": [
+      { "key": "fullscreen", "type": "boolean", "title": "全屏显示", "default": true },
+      {
+        "key": "fpsLimit", "type": "enum", "title": "帧率限制", "default": "AUTO",
+        "description": "AUTO 由系统调度。手动档限制游戏画面的帧率上限，不改变剧情和音频速度。",
+        "options": [
+          { "value": "AUTO", "title": "AUTO" },
+          { "value": "30", "title": "30 FPS" },
+          { "value": "60", "title": "60 FPS" },
+          { "value": "90", "title": "90 FPS" },
+          { "value": "120", "title": "120 FPS" }
+        ]
+      },
+      {
+        "key": "readingSize", "type": "enum", "title": "阅读字号", "default": "85",
+        "description": "只调整剧情正文和行距。",
+        "options": [
+          { "value": "60", "title": "60%" },
+          { "value": "85", "title": "85%" },
+          { "value": "100", "title": "100%" },
+          { "value": "115", "title": "115%" }
+        ]
+      },
+      {
+        "key": "exeAnalysis", "type": "boolean", "title": "EXE解析器", "default": true,
+        "description": "优先读取已有配置。缺少配置时解析 EXE，再用游戏文件补齐缺项。"
+      },
+      {
+        "key": "debugMode", "type": "boolean", "title": "调试模式", "default": false,
+        "description": "在游戏左上角显示渲染、脚本和音频状态。"
+      }
+    ]
+  },
+  "saves": { "version": 1, "directory": "sav" }
+}
+

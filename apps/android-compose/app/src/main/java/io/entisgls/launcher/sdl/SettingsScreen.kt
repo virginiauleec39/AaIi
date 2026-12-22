@@ -1,0 +1,680 @@
+package io.entisgls.launcher.sdl
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.Backdrop
+
+/**
+ * Settings page.
+ *
+ * Rules followed here:
+ *  * one control per row — label on the left, control on the right;
+ *  * **no** descriptions, subtitles, footers or feature blurbs anywhere;
+ *  * engine options are per game and live on [EngineSettingsScreen].
+ *
+ * Groups: 外观 / 存储与权限 / Codes32 注册表 / 游戏.
+ */
+@Composable
+fun SettingsScreen(
+    controller: EglsController,
+    backdrop: Backdrop,
+    onOpenRegistry: () -> Unit,
+    onOpenLogs: () -> Unit,
+    onCheckPermissions: () -> Unit,
+    onEditPsb: () -> Unit,
+    onPickDriver: () -> Unit,
+    onPickFont: () -> Unit,
+    onClearFont: () -> Unit,
+    customFontName: String?,
+    updateStatus: String?,
+    onCheckUpdate: () -> Unit,
+    allFilesAccess: Boolean,
+    onAllFilesAccess: () -> Unit,
+    onOpenGroup: () -> Unit,
+    onOpenDisclaimer: () -> Unit,
+) {
+    val context = LocalContext.current
+    val palette = Egls.palette
+    // uiMode carries the system night mode; the palette already follows it.
+    val systemDark = LocalConfiguration.current.uiMode and 0x30 == 0x20
+    // Volumes the app can see: internal storage plus every SD card / USB volume.
+    val volumes = remember { StorageVolumes.labels(context) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+    ) {
+        Spacer(Modifier.height(18.dp))
+        Txt("设置", size = 30.sp, weight = FontWeight.Black)
+        Spacer(Modifier.height(18.dp))
+
+        // ---- 外观 -------------------------------------------------------------
+        SectionLabel("外观")
+        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            ValueRow(label = "主题", value = if (palette.dark) "深色" else "浅色")
+            GlassDivider()
+            ValueRow(label = "跟随系统", value = if (systemDark) "深色" else "浅色")
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // ---- 字体 --------------------------------------------------------------
+        SectionLabel("字体")
+        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            GlassLinkRow(
+                label = "自定义字体",
+                value = customFontName ?: "未设置",
+                onClick = onPickFont,
+                backdrop = backdrop,
+                glyph = EglsGlyph.FOLDER,
+            )
+            if (customFontName != null) {
+                GlassDivider()
+                GlassLinkRow(
+                    label = "移除自定义字体",
+                    onClick = onClearFont,
+                    backdrop = backdrop,
+                    glyph = EglsGlyph.RESET,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // ---- 存储与权限 --------------------------------------------------------
+        SectionLabel("存储与权限")
+        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            GlassLinkRow(
+                label = "检查权限",
+                onClick = onCheckPermissions,
+                backdrop = backdrop,
+                glyph = EglsGlyph.SHIELD,
+            )
+            GlassDivider()
+            GlassLinkRow(
+                label = "存储卷",
+                value = if (volumes.size <= 1) "内置存储" else "${volumes.size} 个",
+                onClick = onCheckPermissions,
+                backdrop = backdrop,
+                glyph = EglsGlyph.SDCARD,
+            )
+            GlassDivider()
+            GlassLinkRow(
+                label = "所有文件访问",
+                value = if (allFilesAccess) "已允许" else "未允许",
+                onClick = onAllFilesAccess,
+                backdrop = backdrop,
+                glyph = EglsGlyph.SHIELD,
+            )
+            GlassDivider()
+            GlassLinkRow(
+                label = "启动日志",
+                onClick = onOpenLogs,
+                backdrop = backdrop,
+                glyph = EglsGlyph.TERMINAL,
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // ---- Codes32 注册表 ----------------------------------------------------
+        SectionLabel("Codes32 注册表")
+        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            GlassLinkRow(
+                label = "手动注册表",
+                onClick = onOpenRegistry,
+                backdrop = backdrop,
+                glyph = EglsGlyph.TERMINAL,
+                enabled = controller.selected != null,
+            )
+            GlassDivider()
+            GlassLinkRow(
+                label = "重置为默认",
+                onClick = { controller.resetRegistry() },
+                backdrop = backdrop,
+                glyph = EglsGlyph.RESET,
+                enabled = controller.selected != null,
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // ---- 游戏 -------------------------------------------------------------
+        SectionLabel("游戏")
+        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            GlassLinkRow(
+                label = "PSB 参数",
+                onClick = onEditPsb,
+                backdrop = backdrop,
+                glyph = EglsGlyph.SLIDERS,
+                enabled = controller.selected != null,
+            )
+            GlassDivider()
+            GlassLinkRow(
+                label = "E-mote 驱动",
+                onClick = onPickDriver,
+                backdrop = backdrop,
+                glyph = EglsGlyph.DRIVER,
+                enabled = controller.selected != null && !controller.isImporting,
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // ---- 更新 -------------------------------------------------------------
+        SectionLabel("更新")
+        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            GlassLinkRow(
+                label = "检查更新",
+                value = updateStatus ?: EglsPrefs.VERSION,
+                onClick = onCheckUpdate,
+                backdrop = backdrop,
+                glyph = EglsGlyph.RESET,
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // ---- 社区 -------------------------------------------------------------
+        SectionLabel("社区")
+        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            GlassLinkRow(
+                label = "用户群组",
+                value = EglsPrefs.GROUP_LABEL,
+                onClick = onOpenGroup,
+                backdrop = backdrop,
+                glyph = EglsGlyph.CHAT,
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // ---- 关于 -------------------------------------------------------------
+        SectionLabel("关于")
+        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            GlassLinkRow(
+                label = "免责声明",
+                onClick = onOpenDisclaimer,
+                backdrop = backdrop,
+                glyph = EglsGlyph.INFO,
+            )
+            GlassDivider()
+            ValueRow(label = "版本", value = EglsPrefs.VERSION)
+        }
+
+        Spacer(Modifier.height(150.dp))
+    }
+}
+
+/**
+ * Engine settings of ONE game, opened from that game's long-press menu.
+ * The switches store their values in `egls_engine_<gameId>`, so each game
+ * keeps its own HUD / frame cap / log choices.
+ */
+@Composable
+fun EngineSettingsScreen(
+    game: ResourceStore.Game,
+    backdrop: Backdrop,
+    onBack: () -> Unit,
+    onRuntimeChanged: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val palette = Egls.palette
+    var engine by remember(game.id) { mutableStateOf(EglsPrefs.readEngine(context, game.id)) }
+    fun update(next: EngineSettings) {
+        engine = next
+        EglsPrefs.writeEngine(context, game.id, next)
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+    ) {
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .padding(end = 8.dp)
+                    .clickable { onBack() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Glyph(EglsGlyph.BACK, palette.ink, side = 20.dp)
+            }
+            Txt(game.name, Modifier.weight(1f), size = 22.sp, weight = FontWeight.Black, maxLines = 2)
+        }
+        Spacer(Modifier.height(18.dp))
+
+        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            GlassLinkRow(
+                label = "运行时",
+                value = runtimeLabel(engine.runtime),
+                onClick = {
+                    val next = nextIn(EglsPrefs.RUNTIME_ORDER, engine.runtime)
+                    update(engine.copy(runtime = next))
+                    onRuntimeChanged()
+                },
+                backdrop = backdrop,
+                glyph = EglsGlyph.SLIDERS,
+            )
+            if (engine.runtime == EglsPrefs.RUNTIME_ALICE) {
+                GlassDivider()
+                GlassLinkRow(
+                    label = "AliceSoft 引擎",
+                    value = AliceSoftRuntime.engineLabel(engine.aliceEngine),
+                    onClick = {
+                        val order = listOf(
+                            AliceSoftRuntime.ENGINE_AUTO,
+                            AliceSoftRuntime.ENGINE_SYSTEM4,
+                            AliceSoftRuntime.ENGINE_SYSTEM35,
+                            AliceSoftRuntime.ENGINE_SYSTEM3,
+                        )
+                        val next = nextIn(order, engine.aliceEngine)
+                        update(engine.copy(aliceEngine = next))
+                        onRuntimeChanged()
+                    },
+                    backdrop = backdrop,
+                    glyph = EglsGlyph.PLAY,
+                )
+            }
+        }
+
+        when (engine.runtime) {
+            EglsPrefs.RUNTIME_ALICE -> Unit
+            EglsPrefs.RUNTIME_YURIS -> {
+                Spacer(Modifier.height(18.dp))
+                SectionLabel("YU-RIS · 渲染与画面")
+                GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+                    val y = engine.yuris
+                    fun setY(next: YuRisSettings) = update(engine.copy(yuris = next))
+                    GlassLinkRow(
+                        label = "渲染后端",
+                        value = when (y.backend) { "soft" -> "soft (CPU)"; else -> "wgpu (GPU)" },
+                        onClick = { setY(y.copy(backend = nextIn(EglsPrefs.BACKEND_OPTIONS, y.backend))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassLinkRow(
+                        label = "GPU 接口",
+                        value = y.gpuBackend,
+                        onClick = { setY(y.copy(gpuBackend = nextIn(EglsPrefs.GPU_OPTIONS, y.gpuBackend))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassLinkRow(
+                        label = "帧率上限",
+                        value = "${y.fps} FPS",
+                        onClick = {
+                            val order = EglsPrefs.YURIS_FPS_OPTIONS.toList()
+                            val next = order[(order.indexOf(y.fps).coerceAtLeast(0) + 1) % order.size]
+                            setY(y.copy(fps = next))
+                        },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "双线性缩放",
+                        checked = y.bilinearScale,
+                        onCheckedChange = { setY(y.copy(bilinearScale = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "状态浮层",
+                        checked = y.showHud,
+                        onCheckedChange = { setY(y.copy(showHud = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "版本名角标",
+                        checked = y.versionBadge,
+                        onCheckedChange = { setY(y.copy(versionBadge = it)) },
+                        backdrop = backdrop,
+                    )
+                }
+
+                Spacer(Modifier.height(18.dp))
+                SectionLabel("YU-RIS · 兼容与文本")
+                GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+                    val y = engine.yuris
+                    fun setY(next: YuRisSettings) = update(engine.copy(yuris = next))
+                    GlassLinkRow(
+                        label = "文本编码",
+                        value = y.patch,
+                        onClick = { setY(y.copy(patch = nextIn(EglsPrefs.PATCH_OPTIONS, y.patch))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassLinkRow(
+                        label = "存档压缩",
+                        value = y.saveCodec.ifEmpty { "自动判定" },
+                        onClick = { setY(y.copy(saveCodec = nextIn(EglsPrefs.SAVE_CODEC_OPTIONS, y.saveCodec))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassLinkRow(
+                        label = "视频解码",
+                        value = when (y.movieBackend) { "builtin" -> "内置软解"; "external" -> "系统硬解"; else -> "自动" },
+                        onClick = { setY(y.copy(movieBackend = nextIn(EglsPrefs.MOVIE_OPTIONS, y.movieBackend))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassLinkRow(
+                        label = "兼容模式",
+                        value = y.compatMode,
+                        onClick = { setY(y.copy(compatMode = nextIn(EglsPrefs.COMPAT_OPTIONS, y.compatMode))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassLinkRow(
+                        label = "3D 缩放系数",
+                        value = y.math3dScale.ifBlank { "自动" },
+                        onClick = { setY(y.copy(math3dScale = nextIn(EglsPrefs.MATH3D_OPTIONS, y.math3dScale))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "字体锁定",
+                        checked = y.fontLock,
+                        onCheckedChange = { setY(y.copy(fontLock = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "缺字回退",
+                        checked = y.fontFallback,
+                        onCheckedChange = { setY(y.copy(fontFallback = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    // 翻译文件：游戏目录下的 translate.json 存在时启动时自动加载（见 YuRisActivity）
+                    ValueRow("翻译文件", if (java.io.File(game.directory, "translate.json").isFile) "已发现 translate.json" else "自动检测")
+                }
+
+                Spacer(Modifier.height(18.dp))
+                SectionLabel("YU-RIS · 性能与调试")
+                GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+                    val y = engine.yuris
+                    fun setY(next: YuRisSettings) = update(engine.copy(yuris = next))
+                    GlassSwitchRow(
+                        label = "资产预取",
+                        checked = y.prefetch,
+                        onCheckedChange = { setY(y.copy(prefetch = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "快照延迟",
+                        checked = y.snapshotDefer,
+                        onCheckedChange = { setY(y.copy(snapshotDefer = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "调试日志",
+                        checked = y.debugLog,
+                        onCheckedChange = { setY(y.copy(debugLog = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "VM 归因",
+                        checked = y.vmProfile,
+                        onCheckedChange = { setY(y.copy(vmProfile = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "资产计时",
+                        checked = y.assetTiming,
+                        onCheckedChange = { setY(y.copy(assetTiming = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "tick 分段",
+                        checked = y.tickSplit,
+                        onCheckedChange = { setY(y.copy(tickSplit = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "CG 计时",
+                        checked = y.cgTiming,
+                        onCheckedChange = { setY(y.copy(cgTiming = it)) },
+                        backdrop = backdrop,
+                    )
+                }
+            }
+            EglsPrefs.RUNTIME_SYSNNN -> {
+                Spacer(Modifier.height(18.dp))
+                SectionLabel("SystemNNN · 引擎设置")
+                GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+                    val n = engine.systemnnn
+                    fun setN(next: SystemNnnSettings) = update(engine.copy(systemnnn = next))
+                    GlassSwitchRow(
+                        label = "全屏显示",
+                        checked = n.fullscreen,
+                        onCheckedChange = { setN(n.copy(fullscreen = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassLinkRow(
+                        label = "帧率限制",
+                        value = if (n.fpsLimit == "AUTO") "AUTO" else "${n.fpsLimit} FPS",
+                        onClick = { setN(n.copy(fpsLimit = nextIn(EglsPrefs.SYSNNN_FPS_OPTIONS, n.fpsLimit))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassLinkRow(
+                        label = "阅读字号",
+                        value = "${n.readingSize}%",
+                        onClick = { setN(n.copy(readingSize = nextIn(EglsPrefs.SYSNNN_READING_OPTIONS, n.readingSize))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "EXE 解析器",
+                        checked = n.exeAnalysis,
+                        onCheckedChange = { setN(n.copy(exeAnalysis = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "调试模式",
+                        checked = n.debugMode,
+                        onCheckedChange = { setN(n.copy(debugMode = it)) },
+                        backdrop = backdrop,
+                    )
+                }
+            }
+            EglsPrefs.RUNTIME_BGI -> {
+                Spacer(Modifier.height(18.dp))
+                SectionLabel("Ethornell / BGI（openbgi）· 引擎设置")
+                GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+                    val b = engine.bgi
+                    fun setB(next: BgiSettings) = update(engine.copy(bgi = next))
+                    GlassLinkRow(
+                        label = "帧率上限",
+                        value = if (b.fpsLimit == "auto") "自动" else "${b.fpsLimit} FPS",
+                        onClick = { setB(b.copy(fpsLimit = nextIn(EglsPrefs.EXTRA_FPS_OPTIONS, b.fpsLimit))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "双线性过滤",
+                        checked = b.bilinear,
+                        onCheckedChange = { setB(b.copy(bilinear = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "声音输出",
+                        checked = b.audioEnabled,
+                        onCheckedChange = { setB(b.copy(audioEnabled = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassLinkRow(
+                        label = "字体语言",
+                        value = when (b.language) {
+                            "auto" -> "自动"
+                            "zh-cn" -> "简体中文"
+                            "zh-tw" -> "繁体中文"
+                            "ja" -> "日本語"
+                            else -> "한국어"
+                        },
+                        onClick = { setB(b.copy(language = nextIn(EglsPrefs.BGI_LANG_OPTIONS, b.language))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassLinkRow(
+                        label = "文本编码",
+                        value = when (b.textEncoding) {
+                            "sjis" -> "Shift-JIS（日文）"
+                            "gbk" -> "GBK（简体中文）"
+                            "utf8" -> "UTF-8"
+                            else -> "自动判定"
+                        },
+                        onClick = { setB(b.copy(textEncoding = nextIn(EglsPrefs.BGI_TEXT_OPTIONS, b.textEncoding))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "跳过光盘/注册检测",
+                        checked = b.skipDiscCheck,
+                        onCheckedChange = { setB(b.copy(skipDiscCheck = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    // 日志：开启时游戏里右上角有「日志」按钮可查看/复制；无论开关，退出游戏都会删掉日志文件
+                    GlassSwitchRow(
+                        label = "日志",
+                        checked = b.logEnabled,
+                        onCheckedChange = { setB(b.copy(logEnabled = it)) },
+                        backdrop = backdrop,
+                    )
+                }
+            }
+            EglsPrefs.RUNTIME_CMVS -> {
+                Spacer(Modifier.height(18.dp))
+                SectionLabel("CMVS / CVNS（cmvs-rs）· 引擎设置")
+                GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+                    val c = engine.cmvs
+                    fun setC(next: CmvsSettings) = update(engine.copy(cmvs = next))
+                    GlassLinkRow(
+                        label = "帧率上限",
+                        value = if (c.fpsLimit == "auto") "自动" else "${c.fpsLimit} FPS",
+                        onClick = { setC(c.copy(fpsLimit = nextIn(EglsPrefs.EXTRA_FPS_OPTIONS, c.fpsLimit))) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "双线性过滤",
+                        checked = c.bilinear,
+                        onCheckedChange = { setC(c.copy(bilinear = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "原生音频（AAudio）",
+                        checked = c.nativeAudio,
+                        onCheckedChange = { setC(c.copy(nativeAudio = it)) },
+                        backdrop = backdrop,
+                    )
+                }
+            }
+            else -> {
+                Spacer(Modifier.height(18.dp))
+                GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+                    GlassSwitchRow(
+                        label = "HUD 显示",
+                        checked = engine.hud,
+                        onCheckedChange = { update(engine.copy(hud = it)) },
+                        backdrop = backdrop,
+                    )
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "帧数限制",
+                        checked = engine.fpsEnabled,
+                        onCheckedChange = { update(engine.copy(fpsEnabled = it)) },
+                        backdrop = backdrop,
+                    )
+                    if (engine.fpsEnabled) {
+                        GlassDivider()
+                        GlassLinkRow(
+                            label = "帧数上限",
+                            value = EglsPrefs.fpsLabel(engine.fpsLimit),
+                            onClick = { update(engine.copy(fpsLimit = EglsPrefs.nextFpsLimit(engine.fpsLimit))) },
+                            backdrop = backdrop,
+                        )
+                    }
+                    GlassDivider()
+                    GlassSwitchRow(
+                        label = "日志显示",
+                        checked = engine.logOverlay,
+                        onCheckedChange = { update(engine.copy(logOverlay = it)) },
+                        backdrop = backdrop,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(150.dp))
+    }
+}
+
+/** 当前运行时在引擎设置里显示的名字。 */
+private fun runtimeLabel(runtime: String): String = when (runtime) {
+    EglsPrefs.RUNTIME_EGLS -> "EGLS"
+    EglsPrefs.RUNTIME_ALICE -> "AliceSoft"
+    EglsPrefs.RUNTIME_YURIS -> "YU-RIS"
+    EglsPrefs.RUNTIME_SYSNNN -> "SystemNNN"
+    EglsPrefs.RUNTIME_BGI -> "Ethornell/BGI"
+    EglsPrefs.RUNTIME_CMVS -> "CMVS"
+    else -> "自动"
+}
+
+/** 循环取下一个选项（向上取整到第一个合法值）。 */
+private fun <T> nextIn(order: List<T>, current: T): T =
+    order[(order.indexOf(current).coerceAtLeast(0) + 1) % order.size]
+
+/** Plain label / value row: no description, no interaction. */
+@Composable
+private fun ValueRow(label: String, value: String) {
+    val palette = Egls.palette
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Txt(label, size = 15.sp, weight = FontWeight.Medium)
+        Txt(value, size = 14.sp, color = palette.dim)
+    }
+}

@@ -25,13 +25,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
 
 /** Registers a persisted document tree; legacy copy transactions remain recoverable. */
-final class ResourceImporter {
-    interface Listener { void onImportState(State state); }
-    static final class State {
-        final boolean running;
-        final String message;
-        final int permille;
-        final String importedId;
+public final class ResourceImporter {
+    public interface Listener { void onImportState(State state); }
+    public static final class State {
+        public final boolean running;
+        public final String message;
+        public final int permille;
+        public final String importedId;
         State(boolean running, String message, int permille) { this(running, message, permille, null); }
         State(boolean running, String message, int permille, String importedId) {
             this.running = running; this.message = message; this.permille = permille; this.importedId = importedId;
@@ -48,10 +48,10 @@ final class ResourceImporter {
     private static State state = new State(false, "", 0);
     private static AtomicBoolean cancellation;
 
-    static synchronized boolean isRunning() { return state.running; }
-    static synchronized void attach(Listener target) { listener = new WeakReference<>(target); target.onImportState(state); }
-    static synchronized void detach(Listener target) { if (listener.get() == target) listener.clear(); }
-    static synchronized void cancel() { if (cancellation != null) cancellation.set(true); }
+    public static synchronized boolean isRunning() { return state.running; }
+    public static synchronized void attach(Listener target) { listener = new WeakReference<>(target); target.onImportState(state); }
+    public static synchronized void detach(Listener target) { if (listener.get() == target) listener.clear(); }
+    public static synchronized void cancel() { if (cancellation != null) cancellation.set(true); }
 
     private static void publish(State value) {
         synchronized (ResourceImporter.class) { state = value; }
@@ -63,7 +63,7 @@ final class ResourceImporter {
         });
     }
 
-    static void begin(Context context, Uri tree) {
+    public static void begin(Context context, Uri tree) {
         final AtomicBoolean canceled;
         synchronized (ResourceImporter.class) {
             if (state.running) return;
@@ -90,6 +90,9 @@ final class ResourceImporter {
         for (Map.Entry<String, Document> entry : found.entrySet()) {
             if (!entry.getValue().directory && entry.getValue().size != 0 && !entry.getKey().contains("/")
                     && ResourceStore.configurationCandidate(entry.getKey())) candidate = true;
+            // SystemNNN (SystemNNN-Emberfall): marker spt/sys.spt.
+            if (!entry.getValue().directory && entry.getKey().equalsIgnoreCase("spt/sys.spt")
+                    && entry.getValue().size != 0) candidate = true;
         }
         if (!candidate) throw new IOException("未找到启动配置候选。请选择直接包含游戏 EXE、cotopha.xml、entis-launcher.xml、.csx 或 .noa 的游戏目录。是否支持该游戏将在启动时检查。");
         return found;

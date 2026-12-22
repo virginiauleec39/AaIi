@@ -10,3 +10,12 @@
 .DS_Store
 __pycache__/
 *.pyc
+
+# Android Gradle build outputs and local caches.
+/apps/android-compose/.gradle/
+/apps/android-compose/.kotlin/
+/apps/android-compose/build/
+/apps/android-compose/app/build/
+/apps/android-compose/backdrop/build/
+/apps/android-compose/local.properties
+/apps/android-compose/.idea/

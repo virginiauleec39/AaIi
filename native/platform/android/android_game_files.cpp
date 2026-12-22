@@ -33,7 +33,7 @@ void Check(JNIEnv* env) {
     if (!env->ExceptionCheck()) return;
     jthrowable error = env->ExceptionOccurred();
     env->ExceptionClear();
-    std::string message = "Cannot access the selected game folder; select it again in the launcher";
+    std::string message = "Cannot access the selected game folder; please add it again in AaIi";
     jclass type = env->GetObjectClass(error);
     jmethodID method = type ? env->GetMethodID(type, "getMessage", "()Ljava/lang/String;") : nullptr;
     if (method) {

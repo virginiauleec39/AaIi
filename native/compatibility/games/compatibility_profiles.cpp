@@ -57,6 +57,38 @@ bool ApplyCompatibilityFonts(const std::string& profileId) {
     return true;
 }
 
+bool ApplyJapaneseFontFallback() {
+    using namespace study::platform;
+    using namespace study::platform::sdl;
+    if (!HasStockFont(traditionalChineseFamily)) {
+        for (const auto* path : {L"assets://fonts/NotoSerifCJKtc-Bold.otf",
+                                L"storage://game/SETUP_ZHTW/NotoSerifCJKtc-Bold.otf"}) {
+            if (RegisterOpenTypeFont(path, traditionalChineseFamily).loaded) break;
+        }
+    }
+    if (!HasStockFont(traditionalChineseFamily)) {
+        LogWrite(LogPriority::Warn, "EntisGLS",
+                 "Japanese font fallback unavailable: no bundled CJK face was registered");
+        return false;
+    }
+    // The original games select Win32 bitmap-era faces by name; only the face
+    // name reaches the rasterizer, so every likely spelling is aliased.
+    static const wchar_t* const faces[] = {
+        L"ＭＳ ゴシック", L"ＭＳ 明朝", L"ＭＳ Ｐゴシック", L"ＭＳ Ｐ明朝",
+        L"ＭＳ ゴシック体", L"メイリオ", L"游ゴシック", L"游明朝", L"ＭＥＩＲＹＯ",
+        L"MS Gothic", L"MS Mincho", L"MS PGothic", L"MS PMincho",
+        L"Meiryo", L"Yu Gothic", L"Yu Mincho", L"Gothic", L"Mincho",
+        L"Default", L"MsgFont",
+    };
+    for (const auto* face : faces) {
+        if (!RegisterFontAlias(face, traditionalChineseFamily)) return false;
+        std::wstring vertical = L"@";
+        vertical += face;
+        if (!RegisterFontAlias(vertical.c_str(), traditionalChineseFamily)) return false;
+    }
+    return true;
+}
+
 bool CheckCompatibilityFonts(const std::string& profileId) {
     using namespace study::platform::sdl;
     if (profileId.empty()) return true;

@@ -1,4 +1,6 @@
 ﻿
+#include <cstdio>
+#include <cstdlib>
 #include <sakuraglx/sakuraglx.h>
 #include <sakuraglx/sprite/sglx_sprite_formed.h>
 
@@ -281,6 +283,7 @@ void SGLSpriteFormed::SetSpriteText
 	SGLBasicForm::Sprite *
 		pItem = (m_pForm != nullptr) ?
 					m_pForm->GetItem<SGLBasicForm::Sprite>(pwszID) : nullptr ;
+	if (getenv("AI_DUMP_CLASS")) fprintf(stderr, "FORMTEXT id=%ls text=%ls item=%p form=%p\n", pwszID ? pwszID : L"(null)", pwszText ? pwszText : L"(null)", (void*)pItem, (void*)m_pForm) ;
 	if ( pItem != nullptr )
 	{
 		SGLSprite *	pSprite = pItem->GetSprite() ;

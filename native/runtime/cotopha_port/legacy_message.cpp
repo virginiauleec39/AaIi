@@ -123,7 +123,17 @@ public:
         SGLLetterer letterer;
         consumed=letterer.WriteLetter(m_font,m_lcLettering,text.c_str());
         const auto error=letterer.DecorateLetter(m_ltDecoration);
-        if(error) return static_cast<ESLError>(error);
+        if(error) {
+            // A missing or unloadable face must not abort the script: report the
+            // text as consumed so the game keeps running, and leave a trace.
+            study::platform::LogPrint(study::platform::LogPriority::Warn,"StudySteady",
+                "Legacy Message text could not be decorated (error=%d letters=%zu input=%zu); "
+                "check that a font covers the message characters",int(error),
+                letterer.GetLetterLength(),text.size());
+            consumed=text.size();
+            PostUpdate();
+            return eslErrSuccess;
+        }
         SGLImageRect bounds;
         if(letterer.GetLetterLength()) {
             letterer.GetLetterRect(bounds);

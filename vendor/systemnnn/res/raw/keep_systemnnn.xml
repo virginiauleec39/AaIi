@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SystemNNN player resolves these by name with getIdentifier(), keep them through resource shrinking. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@string/systemnnn_*,@array/systemnnn_*,@raw/tyranor_runtime,@color/emberfall_icon_background" />

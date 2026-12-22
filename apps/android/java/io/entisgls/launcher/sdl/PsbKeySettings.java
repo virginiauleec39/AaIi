@@ -5,10 +5,10 @@ import android.content.SharedPreferences;
 import java.io.IOException;
 
 /** A user override belongs to a library entry, never to its resource files. */
-final class PsbKeySettings {
+public final class PsbKeySettings {
     private static final String PREFERENCES = "psb_key_overrides";
 
-    static String normalize(String text) throws IOException {
+    public static String normalize(String text) throws IOException {
         if (text == null) return null;
         if (text.length() > 64) throw invalid();
         String value = text.trim();
@@ -27,7 +27,7 @@ final class PsbKeySettings {
         return new IOException("请输入 0～4294967295 的十进制数或以 0x 开头的十六进制数；留空则恢复自动。");
     }
 
-    static String read(Context context, String gameId) throws IOException {
+    public static String read(Context context, String gameId) throws IOException {
         if (!ResourceStore.validId(gameId)) throw new IOException("请选择要设置的游戏。");
         Object value = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getAll().get(gameId);
         if (value == null) return null;
@@ -35,7 +35,7 @@ final class PsbKeySettings {
         return normalize((String) value);
     }
 
-    static void write(Context context, String gameId, String text) throws IOException {
+    public static void write(Context context, String gameId, String text) throws IOException {
         if (!ResourceStore.validId(gameId)) throw new IOException("请选择要设置的游戏。");
         String value = normalize(text);
         SharedPreferences.Editor editor = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit();

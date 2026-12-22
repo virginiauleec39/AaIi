@@ -1,4 +1,10 @@
-﻿
+#include <cmath>
+#include <climits>
+#include <cstring>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+
 #if !defined(__LOQUATY_H__)
 #define	__LOQUATY_H__	1
 

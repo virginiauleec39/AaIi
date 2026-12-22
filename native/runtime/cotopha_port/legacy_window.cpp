@@ -5,6 +5,8 @@
 #include <sakuraglx/sprite/sglx_sprite_button.h>
 #include "runtime/cotopha_port/legacy_input.h"
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include "platform/log.h"
 #include <chrono>
 #include <cwchar>
@@ -121,9 +123,11 @@ class ECSWindow::WindowBridge final : public SakuraGL::SGLWindowSprite {
             const int code = button == 0 ? 1 : button == 1 ? 2 : button == 2 ? 4 : button == 3 ? 5 : 6;
             auto *filter = bridge.owner_.inputFilter_;
             if (filter && bridge.owner_.filterMode_ == 0 && filter->OnMouseButton(code, x, y, action != 0)) return true;
+            if (getenv("AI_DUMP_CLASS")) fprintf(stderr,"MOUSE action=%d x=%d y=%d flags=%llx\n", action, x, y, (unsigned long long)flags);
             const bool handled = action == 0 ? bridge.originalMouse_->OnButtonUp(w, x, y, flags) :
                 action == 1 ? bridge.originalMouse_->OnButtonDown(w, x, y, flags) :
                               bridge.originalMouse_->OnButtonDblClk(w, x, y, flags);
+            if (getenv("AI_DUMP_CLASS")) fprintf(stderr,"MOUSE handled=%d\n", int(handled));
             return handled || (filter && bridge.owner_.filterMode_ == 1 && filter->OnMouseButton(code, x, y, action != 0));
         }
         bool OnButtonDown(SakuraGL::Window *w, int32_t x, int32_t y, int64_t f) override { return Button(w,x,y,f,1); }
@@ -407,6 +411,7 @@ void ECSWindow::QueueCommandImpl(const wchar_t* id,int64_t notification,int64_t 
                                 int priority,bool overwrite,bool matchParameter) {
     Command cmd;
     cmd.fullID = id ? id : L"";
+    if (getenv("AI_DUMP_CLASS") && id && std::wcsstr(id,L"ID_")) fprintf(stderr,"CMDQ full=%ls notif=%lld param=%lld overwrite=%d\n", cmd.fullID.c_str(), (long long)notification, (long long)parameter, int(overwrite));
     const auto separator = cmd.fullID.find_last_of(L"/\\");
     cmd.id = separator == std::wstring::npos ? cmd.fullID : cmd.fullID.substr(separator + 1);
     cmd.notification = notification;
@@ -429,6 +434,7 @@ void ECSWindow::QueueInputCommand(const wchar_t *id, int priority, bool signal) 
 }
 bool ECSWindow::NotifyCommand(const wchar_t *id, int64_t notification,
                               int64_t parameter, int priority, bool overwrite) {
+    if (getenv("AI_DUMP_CLASS") && id && std::wcsstr(id,L"ID_")) fprintf(stderr,"NOTIFYCMD id=%ls notif=%lld param=%lld prio=%d ow=%d\n", id, (long long)notification, (long long)parameter, priority, int(overwrite));
     bool enabled;
     {
         std::lock_guard<std::mutex> guard(queueMutex_);
@@ -453,6 +459,7 @@ ESLError ECSWindow::GetCommand(ECSContext &context, Command &cmd, int64_t timeou
         queueChanged_.wait_until(guard, std::min(until, Clock::now() + std::chrono::milliseconds(10)));
     }
     cmd = commands_.front();
+    if (getenv("AI_DUMP_CLASS") && std::wcsstr(cmd.fullID.c_str(),L"ID_")) fprintf(stderr,"CMDGET full=%ls notif=%lld param=%lld remove=%d\n", cmd.fullID.c_str(), (long long)cmd.notification, (long long)cmd.parameter, int(remove));
     if (remove) commands_.pop_front();
     if(remove&&std::wcsstr(cmd.fullID.c_str(),L"ID_"))
         study::platform::LogPrint(study::platform::LogPriority::Debug,"StudySteady","Legacy Window dequeue id=%ls full=%ls notification=%lld parameter=%lld",

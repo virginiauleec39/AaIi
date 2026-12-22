@@ -24,12 +24,14 @@
 #include "runtime/cotopha_port/legacy_super_raster.h"
 #include "runtime/cotopha_port/legacy_super_shading.h"
 #include "platform/log.h"
+#include "win32_dll_runtime.h"
 #include "extensions/emote/psb/psb_key_runtime.h"
 #include "extensions/emote/psb/psb_key_resolver.h"
 #include "launcher/psb_key_settings.h"
 #if defined(STUDYSTEADY_PLATFORM_SDL3)
 #include "platform/sdl/game_font_aliases.h"
 #include "platform/sdl/opentype_font.h"
+#include "platform/sdl/custom_font.h"
 #include "launcher/game_config.h"
 #include "compatibility/games/compatibility_profiles.h"
 #include "runtime/cotopha_port/legacy_file.h"
@@ -37,6 +39,8 @@
 #include <memory>
 #include <mutex>
 #include <atomic>
+#include <cstdio>
+#include <string>
 
 namespace {
 class GameContext final : public ECSContext {
@@ -72,6 +76,29 @@ struct RuntimeScope {
     ~RuntimeScope() { ECotophaScript::Release(); }
 };
 
+std::string AsciiOnly(const wchar_t *text) {
+    std::string out;
+    if (!text) return "?";
+    for (const wchar_t *p = text; *p && out.size() < 48; ++p) out += (*p < 128) ? (char)*p : '?';
+    if (!out.empty() && out.back() == '?') out += "...";
+    return out;
+}
+
+// Inventory of the image's global namespace, printed into the failure dialog so
+// the missing "this" object can be diagnosed from a single screenshot.
+std::string DescribeGlobals(ECSExecutionImage &image) {
+    std::string out = "\n[globals]";
+    const ECSGlobal &globals = image.GetGlobalType();
+    const int count = (int)globals.m_varArray.GetSize();
+    out += " count=" + std::to_string(count);
+    for (int i = 0; i < count && i < 16; ++i) {
+        const wchar_t *name = i < (int)globals.m_staObjName.GetSize() ? globals.m_staObjName.GetAt(i) : L"?";
+        ECSObject *obj = globals.m_varArray.GetAt(i);
+        out += "\n  " + AsciiOnly(name) + " : " + AsciiOnly(obj ? obj->GetTypeName() : L"nil");
+    }
+    return out;
+}
+
 void LogError(const char *stage, ESLError error, const ECSContext *context = nullptr) {
     const char *message = GetESLErrorMsg(error);
     lastError = std::string(stage) + ": " + (message ? message : "unknown runtime error");
@@ -97,6 +124,7 @@ std::string LegacyGameLastError() { return lastError; }
 
 int RunLegacyGame(const wchar_t *arguments, const entis::launcher::GameLaunchConfig* launch) {
     lastError.clear();
+    study::win32rt::ClearDiagnostics();
     RuntimeScope runtime;
     ECSEnvironment environment;
     study::platform::LogWrite(study::platform::LogPriority::Info, "EntisGLS", "Starting traditional Cotopha runtime");
@@ -120,6 +148,25 @@ int RunLegacyGame(const wchar_t *arguments, const entis::launcher::GameLaunchCon
             return Fail(37, "Cannot register font alias " + alias.alias + " -> " + alias.source);
     if (!study::launcher::ApplyCompatibilityFonts(launch->compatibilityProfile))
         return Fail(37, "Compatibility font setup failed: " + launch->compatibilityProfile);
+    // The profile is about localization; the Japanese face-name fallback is
+    // needed by every Cotopha script that asks the Win32-era font by name.
+    if (!study::launcher::ApplyJapaneseFontFallback())
+        study::platform::LogWrite(study::platform::LogPriority::Warn, "EntisGLS",
+            "Japanese text rendering will be unavailable for this session");
+    // 自定义字体（EGLS 1.3）：在兼容字体与日文字体回退都就绪之后应用，接管
+    // MsgFont / ＭＳ ゴシック 等字体名，缺失字形自动回落到刚才那套字体。
+    // 失败只记日志，不影响启动（字体属于外观设置）。
+    for (const auto& font : launch->userFonts) {
+        const auto applied = ApplyUserFont(Wide(font),
+            [&](const wchar_t* path) { return environment.NewOpenFile(path, SSystem::SFileOpener::shareRead); });
+        if (!applied.loaded) {
+            study::platform::LogPrint(study::platform::LogPriority::Warn, "EntisGLS",
+                "自定义字体未生效: %s", font.c_str());
+            continue;
+        }
+        study::platform::LogPrint(study::platform::LogPriority::Info, "EntisGLS",
+            "自定义字体生效: %s (接管 %d 个字体名)", font.c_str(), applied.overriddenFaces);
+    }
 #else
     SSystem::SString external, local;
     if (SSystem::SFile::GetDefaultDirectory(external, SSystem::SFile::DefaultDirectory::AndroidExternalStoragePrivate) ||
@@ -214,6 +261,44 @@ int RunLegacyGame(const wchar_t *arguments, const entis::launcher::GameLaunchCon
         "Legacy CSX loaded: image=%u classes=%u strings=%u entry=0x%08x",
         image.m_dwImageSize, static_cast<unsigned>(image.GetClassInfoCount()),
         static_cast<unsigned>(image.m_lstConstStr.GetSize()), image.m_exiHeader.fnEntryPoint);
+    if (SDL_getenv("AI_DUMP_CLASS")) {
+        for (const wchar_t * fn : {L"Bookmark::Bookmark", L"Bookmark::init", L"LoadSaveWindow::setPage", L"LoadSaveWindow::LoadSaveWindow"}) {
+            DWORD * a = image.GetFunctionAddress(fn);
+            study::platform::LogPrint(study::platform::LogPriority::Info, "StudySteady", "DUMP func %ls = %s0x%08x", fn, a ? "" : "<missing> ", a ? *a : 0u);
+        }
+    }
+    if (const char * dumpClass = SDL_getenv("AI_DUMP_CLASS")) {
+        std::wstring wc = Wide(dumpClass);
+        bool found = false;
+        for (int ci = 0; ci < image.GetClassInfoCount(); ++ci) {
+            ECSClassInfo * info = image.GetClassInfoAt(ci);
+            if (!info) continue;
+            const wchar_t * cn = info->GetName();
+            if (!cn || std::wstring(cn).find(wc) == std::wstring::npos) continue;
+            found = true;
+            std::string names;
+            for (unsigned i = 0; i < info->GetVariableCount(); ++i) {
+                const wchar_t * n = info->GetVariableNameAt(i);
+                SSystem::SString t(n ? n : L""); const auto u = t.ToUTF8();
+                if (!names.empty()) names += ",";
+                names.append(reinterpret_cast<const char *>(u.GetConstArray()), u.GetLength());
+            }
+            SSystem::SString ct(cn); const auto cu = ct.ToUTF8();
+            std::string cname(reinterpret_cast<const char *>(cu.GetConstArray()), cu.GetLength());
+            study::platform::LogPrint(study::platform::LogPriority::Info, "StudySteady", "DUMP class %s vars(%u): %s", cname.c_str(), info->GetVariableCount(), names.c_str());
+        }
+        if (!found) study::platform::LogPrint(study::platform::LogPriority::Info, "StudySteady", "DUMP class %s: not found", dumpClass);
+    }
+    // The optional header record supplies the entry address; containers
+    // without one (written for the compiler-driven runtime) leave it zero,
+    // in which case the script's own `main` symbol is the entry point.
+    DWORD resolvedEntry = image.m_exiHeader.fnEntryPoint;
+    const DWORD *mainAddress = image.GetFunctionAddress(L"main");
+    study::platform::LogPrint(study::platform::LogPriority::Info, "StudySteady",
+        "Legacy image header: staticInit=0x%08x entry=0x%08x main=%s0x%08x",
+        image.m_exiHeader.fnStaticInitialize, image.m_exiHeader.fnEntryPoint,
+        mainAddress ? "" : "<missing> ", mainAddress ? *mainAddress : 0u);
+    if ((resolvedEntry == 0 || resolvedEntry == UINT32_MAX) && mainAddress) resolvedEntry = *mainAddress;
 
     GameContext context;
 #if defined(ENTISGLS_BUILD_DIAGNOSTICS)
@@ -254,12 +339,25 @@ int RunLegacyGame(const wchar_t *arguments, const entis::launcher::GameLaunchCon
     {
         ECSObjArray<ECSObject> args;
         args.Add(new ECSString(arguments ? arguments : L""));
-        if (image.m_exiHeader.fnStaticInitialize != UINT32_MAX) {
+        if (image.m_exiHeader.fnStaticInitialize != 0 && image.m_exiHeader.fnStaticInitialize != UINT32_MAX) {
             ECSObjArray<ECSObject> noArguments;
             error = context.CallFunction(image.m_exiHeader.fnStaticInitialize, noArguments);
+            if (error) LogError("StaticInitialize", error, &context);
         }
-        if (!error) error = context.CallFunction(image.m_exiHeader.fnEntryPoint, args);
-        if (error) LogError("main", error, &context);
+        if (!error) {
+            error = context.CallFunction(resolvedEntry, args);
+            if (error) LogError("main", error, &context);
+        }
+        if (error) {
+            char header[96];
+            std::snprintf(header, sizeof header, "\n[ip=0x%08x entry=0x%08x]", context.m_ip, resolvedEntry);
+            lastError += header;
+            lastError += DescribeGlobals(image);
+            if (study::win32rt::HasMissingExports()) {
+                lastError += "\n[win32 missing] ";
+                lastError += study::win32rt::MissingReport();
+            }
+        }
         else study::platform::LogPrint(study::platform::LogPriority::Info, "StudySteady", "Legacy main returned without uncaught error (ip=0x%08x)", context.m_ip);
     }
     ShutdownLegacySpriteCallbacksForImage(image);

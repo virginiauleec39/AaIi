@@ -1,4 +1,6 @@
 ﻿
+#include <cstdio>
+#include <cstdlib>
 #include <sakuraglx/sakuraglx.h>
 #include <sakuraglx/sprite/sglx_sprite_formed.h>
 #include <sakuraglx/sprite/sglx_sprite_button.h>

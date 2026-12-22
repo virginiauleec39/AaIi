@@ -635,8 +635,10 @@ S3DSceneComposer::BinaryInstancingData *
 			(const S3DSceneComposer::BinaryInstancingData*)
 				(pBinary + sizeof(S3DSceneComposer::BinaryHeader)) ;
 	size_t	nCount = pBinInstancing->count ;
+	// GCC 要求 offsetof 的成员设计ator是常量表达式：改为首元素偏移 + 计数 * 元素大小。
 	size_t	nDataBytes =
-		offsetof(S3DSceneComposer::BinaryInstancingData,entries[nCount]) ;
+		offsetof(S3DSceneComposer::BinaryInstancingData,entries)
+			+ nCount * sizeof(pBinInstancing->entries[0]) ;
 	if ( sizeof(S3DSceneComposer::BinaryHeader)
 						+ nDataBytes > aBinary.GetLength() )
 	{

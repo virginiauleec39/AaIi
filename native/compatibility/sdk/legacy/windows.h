@@ -71,6 +71,10 @@ void Sleep(DWORD milliseconds);
 void GetLocalTime(SYSTEMTIME *value);
 void GlobalMemoryStatus(MEMORYSTATUS *value);
 HMODULE GetModuleHandle(const char *name);
+HMODULE LoadLibrary(const char *name);
+HMODULE LoadLibraryA(const char *name);
+HMODULE LoadLibraryW(const wchar_t *name);
+BOOL FreeLibrary(HMODULE module);
 FARPROC GetProcAddress(HMODULE module, const char *name);
 void OutputDebugString(const char *text);
 

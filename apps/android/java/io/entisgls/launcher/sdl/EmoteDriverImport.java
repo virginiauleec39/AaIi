@@ -18,10 +18,10 @@ import java.util.UUID;
 import android.os.ParcelFileDescriptor;
 
 /** Copies a user-selected DLL as data only; native code recognizes its contents. */
-final class EmoteDriverImport {
+public final class EmoteDriverImport {
     private static final long LIMIT = 256L * 1024 * 1024;
 
-    static void copy(Context context, String gameId, Uri source) throws IOException {
+    public static void copy(Context context, String gameId, Uri source) throws IOException {
         ResourceStore.Game game = ResourceStore.game(context, gameId);
         File root = (game.tree == null ? game.directory : context.getCacheDir()).getCanonicalFile();
         if (game.tree == null && !root.equals(new File(game.directory.getParentFile().getCanonicalFile(), game.directory.getName())))

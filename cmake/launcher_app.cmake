@@ -5,6 +5,7 @@ set(SDL_APP_SOURCES native/launcher/psb_key_dialog.cpp native/launcher/game_conf
     native/compatibility/games/compatibility_profiles.cpp apps/launcher/main.cpp "${LEGACY_HEAP_SDK}"
     native/platform/sdl/game_font_aliases.cpp
     native/platform/sdl/opentype_font.cpp
+    native/platform/sdl/custom_font.cpp
     native/launcher/runtime_session.cpp)
 if(ANDROID)
     add_library(studysteady_sdl SHARED ${SDL_APP_SOURCES} native/platform/android/android_game_files.cpp)

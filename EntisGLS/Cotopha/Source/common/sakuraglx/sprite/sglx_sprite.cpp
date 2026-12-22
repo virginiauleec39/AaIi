@@ -1,4 +1,6 @@
 ﻿
+#include <cstdio>
+#include <cstdlib>
 #include <sakuraglx/sakuraglx.h>
 #include <sakuragl/sgl2d/sgl_image_filter.h>
 
@@ -3685,42 +3687,19 @@ void SGLSprite::SetID( const wchar_t * pwszID )
 //////////////////////////////////////////////////////////////////////////////
 size_t SGLSprite::OrderIndexAs( int32_t nPriority ) const
 {
-	size_t	iFirst = 0 ;
-	size_t	iEnd = m_children.GetLength() ;
-	while ( iFirst <= iEnd )
+	// Insert AFTER existing children of the same priority: earlier siblings stay
+	// in front (matches legacy GLS3 modal dialog + click-blocker ordering).
+	size_t	i = m_children.GetLength() ;
+	while ( i > 0 )
 	{
-		size_t		iMiddle = (iFirst + iEnd) >> 1 ;
-		SGLSprite *	pSprite = m_children.GetAt( iMiddle ) ;
-		if ( pSprite != NULL )
+		SGLSprite *	pSprite = m_children.GetAt( i - 1 ) ;
+		if ( (pSprite != NULL) && (pSprite->m_priority <= nPriority) )
 		{
-			if ( pSprite->m_priority > nPriority )
-			{
-				iEnd = iMiddle - 1 ;
-			}
-			else if ( pSprite->m_priority < nPriority )
-			{
-				iFirst = iMiddle + 1 ;
-			}
-			else
-			{
-				return	iMiddle ;
-			}
+			return	i ;
 		}
-		else
-		{
-			for ( iMiddle = iFirst; iMiddle <= iEnd; iMiddle ++ )
-			{
-				pSprite = m_children.GetAt( iMiddle ) ;
-				if ( (pSprite != NULL)
-					&& (pSprite->m_priority >= nPriority) )
-				{
-					return	iMiddle ;
-				}
-			}
-			return	iEnd + 1 ;
-		}
+		i -- ;
 	}
-	return	iFirst ;
+	return	0 ;
 }
 
 // 子スプライト追加

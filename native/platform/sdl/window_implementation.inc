@@ -6,7 +6,13 @@
 #include "platform/sdl/presentation.h"
 #include "platform/sdl/gl_drawable.h"
 #include "platform/sdl/mobile_orientation.h"
+#include "platform/sdl/engine_settings.h"
+#include "platform/sdl/engine_overlay.h"
 #include "platform/sdl/system.h"
+#include <SDL3/SDL_gamepad.h>
+#if defined(SDL_PLATFORM_ANDROID)
+#include <sakuragl/window/sgl_srd_window_producer.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -47,6 +53,19 @@ struct SDLWindowState {
     bool background = false;
     bool closing = false, executing = false, drainingEvents = false;
     std::map<SDL_FingerID, int> fingers;
+    // Touch gesture state: two-finger tap becomes a right click, a vertical
+    // swipe becomes wheel notches. The engine itself only sees mouse events.
+    // (The old virtual-mouse / trackpad pointer has been removed: fingers now
+    // always touch the picture directly and real mice / gamepads are handled
+    // by SDL's own events.)
+    bool gestureActive = false;
+    bool gestureMoved = false;
+    bool gestureMulti = false;
+    Uint64 gestureStarted = 0;
+    double gestureX = 0, gestureY = 0, gestureLastY = 0;
+    // Gamepad left stick state (mapped to arrow keys).
+    int padStickKey = 0;
+    Sint16 padAxisX = 0, padAxisY = 0;
     std::set<int> pressedKeys;
     std::deque<SDLPendingEvent> events;
     std::deque<SDLRenderTask> tasks;
@@ -154,6 +173,14 @@ SGLError SGLGenericWindow::CreateDisplay(const wchar_t* title, Window::Cooperati
     if (m_flagCreated) return sglErrFailed;
     m_flagModeDisplay = true; m_modeCooperation = mode;
     m_flagFullscreen = mode == Window::modeFullScreen || mode == Window::modeExclusive;
+#if defined(SDL_PLATFORM_ANDROID)
+    // Android: the activity is already immersive, so the window is created
+    // windowed and stretched to the whole surface. Asking SDL for a fullscreen
+    // window *at creation time* re-created the surface before the first frame
+    // on some drivers and left the picture black; the game's own fullscreen
+    // request is honoured lazily in ChangeCooperationLevel() instead.
+    m_flagFullscreen = false;
+#endif
     m_flagLayeredWindow = false; m_nBitsPerPixel = depth; m_nFrequency = frequency;
     return CreateWindowSimply(title, width, height);
 }
@@ -211,6 +238,8 @@ SGLError SGLGenericWindow::CreateWindowSimply(const wchar_t* title, uint32_t wid
             m_rectWindow = SGLImageRect(0, 0, pixelWidth, pixelHeight);
             study::platform::sdl::SetDialogParent(state->window);
             sdlWindows[this] = std::move(state);
+            // 注意：此处 state 的所有权已经移进 sdlWindows，不能再通过它访问
+            // 状态（那会是空 shared_ptr）。渲染器固定 OpenGL ES，不需要切换。
             AddWindowToChain(); m_flagCreated = true;
             if (auto* view = m_wvfFramework.GetView()) view->OnAttachedWindow(this);
             UpdateWindowLayout();
@@ -299,6 +328,16 @@ void SGLGenericWindow::SetOptionalFlags(uint64_t flags) {
 }
 SGLError SGLGenericWindow::ChangeCooperationLevel(Window::CooperationMode mode) {
     const bool fullscreen = mode == Window::modeFullScreen || mode == Window::modeExclusive;
+#if defined(SDL_PLATFORM_ANDROID)
+    // The activity already shows the game on the whole screen. SDL's desktop
+    // fullscreen switch resizes and re-creates the native surface mid-frame,
+    // which showed up as a black picture, so record the request and keep the
+    // existing surface. Stretching is handled by UpdateWindowLayout().
+    m_modeCooperation = mode; m_flagFullscreen = fullscreen;
+    UpdateWindowLayout();
+    PostUpdate();
+    return sglErrSuccess;
+#endif
     const bool changed = WindowMain(m_pMutexUI, [&] {
         auto* state = StateFor(this); return state && SDL_SetWindowFullscreen(state->window, fullscreen);
     });
@@ -473,6 +512,7 @@ void SGLGenericWindow::OnSDLEvent(const SDL_Event& event) {
         state->active = false;
         for (const int key : state->pressedKeys) OnKeyUp(key);
         state->pressedKeys.clear();
+        state->padStickKey = 0; state->padAxisX = 0; state->padAxisY = 0;
         if (m_pKeyHandler) m_pKeyHandler->OnKillFocus(this);
         OnSystemEvent(SysCommandId::WindowInactive); return;
     }
@@ -491,6 +531,30 @@ void SGLGenericWindow::OnSDLEvent(const SDL_Event& event) {
     int width = 0, height = 0; SDL_GetWindowSize(state->window, &width, &height);
     const double sx = width ? double(m_sizePhysicalDisplay.w) / width : 1;
     const double sy = height ? double(m_sizePhysicalDisplay.h) / height : 1;
+    // Gestures are synthesized here because the engine only consumes mouse
+    // input; SDL's own touch-to-mouse synthesis is intentionally ignored below.
+    auto dispatchSyntheticButton = [&](double px, double py, int button, bool down) {
+        const int64_t flags = int64_t(button) << SGLMouseInterface::ButtonIDShifter;
+        m_idPrimaryTouch = 0; m_vPrimaryTouch = S2DDVector(px, py);
+        SSmartLock<SMutex> lock(m_pMutexUI);
+        auto fire = [&](SGLMouseInterface* handler, double x, double y) {
+            if (!handler) return false;
+            return down ? handler->OnButtonDown(this, x, y, flags)
+                        : handler->OnButtonUp(this, x, y, flags);
+        };
+        if (!fire(m_pDirectMouseHandler, px - m_rectWindow.x, py - m_rectWindow.y)) {
+            S2DDVector logical(px, py); ClientPositionFromScreen(logical);
+            fire(m_pMouseHandler, logical.x, logical.y);
+        }
+    };
+    auto dispatchSyntheticWheel = [&](double px, double py, int delta) {
+        if (!m_pDirectMouseHandler ||
+            !m_pDirectMouseHandler->OnMouseWheel(this, delta, px - m_rectWindow.x, py - m_rectWindow.y, 0)) {
+            S2DDVector logical(px, py); ClientPositionFromScreen(logical);
+            if (m_pMouseHandler) m_pMouseHandler->OnMouseWheel(this, delta, logical.x, logical.y, 0);
+        }
+    };
+    // (Virtual trackpad helpers removed — see the direct touch branch below.)
     if (event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_MOTION || event.type == SDL_EVENT_FINGER_CANCELED) {
         const auto finger = event.tfinger.fingerID;
         if (event.type == SDL_EVENT_FINGER_DOWN) {
@@ -499,10 +563,43 @@ void SGLGenericWindow::OnSDLEvent(const SDL_Event& event) {
         }
         const auto found = state->fingers.find(finger); if (found == state->fingers.end()) return;
         const double x = event.tfinger.x * m_sizePhysicalDisplay.w, y = event.tfinger.y * m_sizePhysicalDisplay.h;
+        const bool isDown = event.type == SDL_EVENT_FINGER_DOWN;
+        const bool isUp = event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED;
         if (found->second == m_idPrimaryTouch || state->fingers.size() == 1) m_vPrimaryTouch = S2DDVector(x, y);
-        if (event.type == SDL_EVENT_FINGER_DOWN) OnTouchedDown(x, y, found->second);
-        else if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED) {OnTouchedUp(x, y, found->second); state->fingers.erase(found);}
+
+        // ---- Direct touch mode (default) -----------------------------------
+        // The finger touches the game picture directly; extra gestures are
+        // layered on top because the engine itself only consumes mouse input.
+        const bool lastFinger = state->fingers.size() == 1;
+        if (isDown) {
+            if (!state->gestureActive) {
+                state->gestureActive = true; state->gestureMoved = false; state->gestureMulti = false;
+                state->gestureStarted = SDL_GetTicks(); state->gestureX = x; state->gestureY = y;
+                state->gestureLastY = y;
+            } else state->gestureMulti = true;
+        } else if (event.type == SDL_EVENT_FINGER_MOTION) {
+            state->gestureLastY = y;
+            const double dx = x - state->gestureX, dy = y - state->gestureY;
+            if (dx * dx + dy * dy > 40.0 * 40.0) state->gestureMoved = true;
+        }
+        if (isDown) OnTouchedDown(x, y, found->second);
+        else if (isUp) {OnTouchedUp(x, y, found->second); state->fingers.erase(found);}
         else OnTouchedMoved(x, y, found->second);
+        if (lastFinger && isUp && state->gestureActive) {
+            const Uint64 elapsed = SDL_GetTicks() - state->gestureStarted;
+            const double travelY = state->gestureLastY - state->gestureY;
+            if (!state->gestureMoved && state->gestureMulti && elapsed < 400)
+                {   // Two-finger tap: in-game menu / hide message box (right button).
+                    dispatchSyntheticButton(x, y, 1, true);
+                    dispatchSyntheticButton(x, y, 1, false);
+                }
+            else if (state->gestureMoved && !state->gestureMulti &&
+                     std::fabs(travelY) > m_sizePhysicalDisplay.h * 0.12) {
+                const int notches = int(std::lround(-travelY / (m_sizePhysicalDisplay.h * 0.15)));
+                if (notches) dispatchSyntheticWheel(x, y, notches * SGLMouseInterface::WheelDeltaUnit * 3);
+            }
+            state->gestureActive = false;
+        }
         return;
     }
     // Ignore SDL's synthetic mouse events after a touch, avoiding duplicate clicks.
@@ -537,6 +634,80 @@ void SGLGenericWindow::OnSDLEvent(const SDL_Event& event) {
             S2DDVector logical(x, y); ClientPositionFromScreen(logical);
             if (m_pMouseHandler) m_pMouseHandler->OnMouseWheel(this, delta, logical.x, logical.y, 0);
         }
+        return;
+    }
+
+    // -----------------------------------------------------------------------
+    // 实体手柄支持（Engine settings 之外，EGLS 保留的手柄 / 键鼠输入之一）
+    // SDL 在 SDL_INIT_GAMEPAD 下把实体手柄事件送到这里，映射为引擎能理解的
+    // 键盘 / 鼠标事件（游戏引擎本身只消费鼠标和按键）：
+    //   A / Start        → Enter / Escape      （推进文本 / 打开菜单）
+    //   B                → Escape              （返回 / 收起消息框）
+    //   X                → 鼠标左键            （在最后触摸/指针位置点击）
+    //   Y                → 鼠标右键            （游戏内菜单）
+    //   LB / RB          → 鼠标滚轮 上/下      （对话历史翻页）
+    //   Back             → Tab
+    //   方向键 / 左摇杆  → 方向键
+    // -----------------------------------------------------------------------
+    if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || event.type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
+        const bool down = event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+        int key = 0;
+        int clickButton = -1;   // 0 left, 1 right, 3 wheel up, 4 wheel down
+        switch (event.gbutton.button) {
+        case SDL_GAMEPAD_BUTTON_SOUTH: key = vkeyReturn; break;
+        case SDL_GAMEPAD_BUTTON_EAST: key = vkeyEscape; break;
+        case SDL_GAMEPAD_BUTTON_WEST: clickButton = 0; break;
+        case SDL_GAMEPAD_BUTTON_NORTH: clickButton = 1; break;
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: clickButton = 3; break;
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: clickButton = 4; break;
+        case SDL_GAMEPAD_BUTTON_START: key = vkeyEscape; break;
+        case SDL_GAMEPAD_BUTTON_BACK: key = vkeyTab; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_LEFT: key = vkeyLeft; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: key = vkeyRight; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_UP: key = vkeyUp; break;
+        case SDL_GAMEPAD_BUTTON_DPAD_DOWN: key = vkeyDown; break;
+        default: break;
+        }
+        if (key) {
+            if (down) { if (state->pressedKeys.insert(key).second) OnKeyDown(key); }
+            else { state->pressedKeys.erase(key); OnKeyUp(key); }
+        } else if (clickButton >= 0) {
+            // Click where the player last touched / pointed; centre on first use.
+            double px = m_vPrimaryTouch.x, py = m_vPrimaryTouch.y;
+            if (px <= 0.0 && py <= 0.0) {
+                px = std::max(1, m_sizePhysicalDisplay.w) * 0.5;
+                py = std::max(1, m_sizePhysicalDisplay.h) * 0.5;
+            }
+            if (clickButton == 3) {
+                if (down) dispatchSyntheticWheel(px, py, SGLMouseInterface::WheelDeltaUnit * 3);
+            } else if (clickButton == 4) {
+                if (down) dispatchSyntheticWheel(px, py, -SGLMouseInterface::WheelDeltaUnit * 3);
+            } else {
+                dispatchSyntheticButton(px, py, clickButton, down);
+            }
+        }
+        return;
+    }
+    if (event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+        // Left stick: acts as a held arrow key (dead zone 50 %, direction latch).
+        if (event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX) state->padAxisX = event.gaxis.value;
+        else if (event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY) state->padAxisY = event.gaxis.value;
+        else return;
+        const int deadZone = 16384;
+        int key = 0;
+        if (std::abs(int(state->padAxisX)) > std::abs(int(state->padAxisY))) {
+            if (state->padAxisX > deadZone) key = vkeyRight;
+            else if (state->padAxisX < -deadZone) key = vkeyLeft;
+        } else {
+            if (state->padAxisY > deadZone) key = vkeyDown;
+            else if (state->padAxisY < -deadZone) key = vkeyUp;
+        }
+        if (key != state->padStickKey) {
+            if (state->padStickKey) { state->pressedKeys.erase(state->padStickKey); OnKeyUp(state->padStickKey); }
+            state->padStickKey = key;
+            if (key) { state->pressedKeys.insert(key); OnKeyDown(key); }
+        }
+        return;
     }
 }
 
@@ -564,6 +735,8 @@ void SGLGenericWindow::DrawSDLFrame() {
         const bool drawn = windowDrawHandler ? windowDrawHandler(this) : (OnDraw(), true);
         if (drawn && StateFor(this) && m_flagCreated && !state->closing &&
                 study::platform::sdl::IsWindowPresentable(state->window)) {
+            // 引擎设置叠加层：HUD（帧率/帧时间）、日志面板，直接画在 GL 帧上。
+            study::platform::sdl::DrawEngineOverlays(state->window, nullptr, 0, 0, 0);
             if (frameObserver) frameObserver(state->window, frameObserverUser);
             if (!study::platform::sdl::PresentWindow(state->window)) Trace("SDL frame present: %s\n", SDL_GetError());
         }

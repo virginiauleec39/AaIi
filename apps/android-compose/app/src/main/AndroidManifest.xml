@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AaIi launcher: the Compose library/settings UI plus the SDL game activities. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Only used to fetch missing game covers from the public VNDB API. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Optional: lets the AliceSoft runtime read a local folder in place instead of copying it. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:hardwareAccelerated="true"
+        android:enableOnBackInvokedCallback="false"
+        android:theme="@style/Theme.EGLS">
+
+        <!-- Compose entry point: game library, settings (mouse / registry), about. -->
+        <activity
+            android:name="io.entisgls.launcher.sdl.MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.EGLS"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|uiMode|fontScale|fontWeightAdjustment">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- SDL3 game surface: immersive fullscreen + touch/mouse input. -->
+        <activity
+            android:name="io.entisgls.launcher.sdl.GameActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:launchMode="singleTop"
+            android:preferMinimalPostProcessing="true"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
+        <!-- AliceSoft runtime (AliceHub): SDL2 + system3 / xsystem35 / xsystem4. -->
+        <activity
+            android:name="io.entisgls.launcher.sdl.AliceSoftActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:launchMode="singleTask"
+            android:preferMinimalPostProcessing="true"
+            android:configChanges="density|fontScale|layoutDirection|locale|grammaticalGender|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
+        <!-- YU-RIS runtime (yuris-kernel): libyu_host_android.so driven by JSON config. -->
+        <activity
+            android:name="org.yuris.kernel.YuRisActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="density|fontScale|layoutDirection|locale|grammaticalGender|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
+        <!-- Ethornell / BGI runtime (openbgi): libopenbgi_host.so JNI host. -->
+        <activity
+            android:name="io.entisgls.launcher.sdl.OpenBgiActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="density|fontScale|layoutDirection|locale|grammaticalGender|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
+        <!-- CMVS / CVNS runtime (cmvs-rs): libcmvs_host.so JNI host. -->
+        <activity
+            android:name="io.entisgls.launcher.sdl.CmvsActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="density|fontScale|layoutDirection|locale|grammaticalGender|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
+        <!-- SystemNNN-Emberfall runtime: bundled player (player Java sources in vendor/systemnnn). -->
+        <activity
+            android:name="com.tyranor.runtime.systemnnn.PlayerActivity"
+            android:exported="false"
+            android:theme="@style/SystemNnnPlayerTheme"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+    </application>
+</manifest>

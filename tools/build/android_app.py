@@ -8,4 +8,4 @@ _sys.path.insert(0, str(next(parent / "tools" for parent in _BootstrapPath(__fil
 from _bootstrap import ROOT
 
 
-PACKAGE_ID = "io.entisgls.launcher"
+PACKAGE_ID = "com.aaii.launcher"

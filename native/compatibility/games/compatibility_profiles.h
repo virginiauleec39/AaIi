@@ -12,4 +12,9 @@ std::string ActiveCompatibilityProfile();
 bool ApplyCompatibilityFonts(const std::string& profileId);
 bool CheckCompatibilityFonts(const std::string& profileId);
 
+// Windows-era Japanese face names ("ＭＳ ゴシック" and friends) are never
+// installed on Android. Register the bundled CJK face and alias those names to
+// it so script text can be rasterized instead of failing at the first message.
+bool ApplyJapaneseFontFallback();
+
 } // namespace study::launcher

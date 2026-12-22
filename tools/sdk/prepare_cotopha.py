@@ -28,6 +28,8 @@ from patch_legacy_heap_state import patch_source as patch_heap_state
 from patch_legacy_primary_context import patch_source as patch_primary_context
 from patch_legacy_reference_commit import patch_source as patch_reference_commit
 from patch_legacy_context_failure import patch_source as patch_context_failure
+from patch_legacy_member_declaration import patch_source as patch_member_declaration
+from patch_legacy_dynamic_structure import patch_source as patch_dynamic_structure
 
 p = argparse.ArgumentParser()
 p.add_argument("--legacy", type=Path, required=True)
@@ -153,6 +155,15 @@ for component in ("ESL", "GLS3", "erisalib", "EGL"):
     return ESLErrorMsg("Windows x86 native-call ABI is unavailable in the Android runtime");
 }
 \n''' + text[end:]
+            # Script calls into the declared Windows system DLLs are served by
+            # the self-developed Win32 DLL runtime instead of the x86 ABI.
+            api_header = "ESLError ECSContext::CallFunctionWin32x86API\n\t( FARPROC pfnFunc, ECSObjArray<ECSObject> & lstArg )\n{\n"
+            assert api_header in text, "CallFunctionWin32x86API signature changed"
+            text = text.replace(api_header, api_header + "\t{\n\t\tESLError hookError = eslErrSuccess ;\n\t\tif ( LegacyWin32Invoke( *this, pfnFunc, lstArg, hookError ) ) return hookError ;\n\t}\n", 1)
+            fn_start = text.index("ESLError ECSContext::CallGlobalFunction")
+            marker = '\tm_strErrMsg = "関数 '
+            marker_at = text.index(marker, fn_start)
+            text = text[:marker_at] + "\tLegacyLogUnresolvedFunction( pwszFuncName, m_arg.m_varArray ) ;\n" + text[marker_at:]
             text = text.replace("nValue = ERealFontImage::IsEnabledFontSmoothing() ? -1 : 0 ;", "return ESLErrorMsg(\"Legacy font smoothing query is not connected to the Android renderer\");")
             text = text.replace("ERealFontImage::EnableFontSmoothing( nFlags != 0 ) ;", "return ESLErrorMsg(\"Legacy font smoothing control is not connected to the Android renderer\");")
             text = text.replace("ESLThread::GetLogicalProcessorCount()", "sysconf(_SC_NPROCESSORS_ONLN)")
@@ -222,4 +233,6 @@ for component in ("ESL", "GLS3", "erisalib", "EGL"):
         text = patch_primary_context(str(source.relative_to(a.legacy)), text)
         text = patch_reference_commit(str(source.relative_to(a.legacy)), text)
         text = patch_context_failure(str(source.relative_to(a.legacy)), text)
+        text = patch_member_declaration(str(source.relative_to(a.legacy)), text)
+        text = patch_dynamic_structure(str(source.relative_to(a.legacy)), text)
         write_if_changed(target, text)

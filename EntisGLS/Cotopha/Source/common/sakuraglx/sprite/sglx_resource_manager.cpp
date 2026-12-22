@@ -1,4 +1,6 @@
 ﻿
+#include <cstdio>
+#include <cstdlib>
 #include <sakuraglx/sakuraglx.h>
 #include <sakura/ssys_smart_buffer.h>
 #include <sakuragl/sgl_erisa_lib.h>
@@ -171,6 +173,7 @@ SGLError SGLSkinManager::ReadSkinFile
 		return	sglErrFailed ;
 	}
 	pFileSysInf = NULL ;
+	if (getenv("AI_DUMP_CLASS")) { SString dbgSkin; xmlDoc.FormatDocumentToString(dbgSkin, 1); fprintf(stderr, "SKINXML_BEGIN\n%ls\nSKINXML_END\n", (const wchar_t*)dbgSkin); }
 	SXMLDocument *	pxmlSkin = xmlDoc.GetElementTagAs( L"skin" ) ;
 	if ( pxmlSkin == NULL )
 	{
@@ -319,6 +322,7 @@ SGLError SGLSkinManager::BuildFormedPage
 	{
 		return	sglErrFailed ;
 	}
+	if ( pwszID != NULL ) sprPage.SetID( pwszID ) ;
 	if ( AddFormedPageItems( sprPage, *pxmlForm ) )
 	{
 		return	sglErrFailed ;
@@ -428,6 +432,19 @@ SGLError SGLSkinManager::AddFormedPageItems
 	( SGLSpriteFormed& sprPage, SSystem::SXMLDocument& xmlForm )
 {
 	size_t	nCount = xmlForm.GetElementsCount() ;
+	if (getenv("AI_DUMP_CLASS")) {
+		fprintf(stderr,"SKINSTATE styles=%zu forms=%zu\n", (size_t)m_ssoaStyle.GetLength(), (size_t)m_ssoaForm.GetLength());
+		for (size_t si=0; si<m_ssoaStyle.GetLength(); ++si) { const SString* st=m_ssoaStyle.GetTagAt(si); fprintf(stderr," sty[%zu]=%ls\n", si, st?(const wchar_t*)*st:L"?"); }
+		for (size_t si=0; si<m_ssoaForm.GetLength(); ++si) { const SString* st=m_ssoaForm.GetTagAt(si); fprintf(stderr," frm[%zu]=%ls\n", si, st?(const wchar_t*)*st:L"?"); }
+		{ SXMLDocument* pidx=m_ssoaForm.GetAs(L"ID_PAGE_SAVE_INDEX"); if(pidx){SString s2; pidx->FormatDocumentToString(s2,1); fprintf(stderr,"IDX_BEGIN\n%ls\nIDX_END\n",(const wchar_t*)s2);} else fprintf(stderr,"IDX none\n"); }
+	}
+	if (getenv("AI_DUMP_CLASS")) {
+		const SString* pDbgId = xmlForm.GetAttributeAs(L"id"); fprintf(stderr, "FORMDUMP form id=%ls tag=%ls elements=%zu\n", pDbgId? (const wchar_t*)*pDbgId : L"(null)", (const wchar_t*)xmlForm.GetTag(), xmlForm.GetElementsCount());
+		for (size_t di=0; di<xmlForm.GetElementsCount(); ++di) { SXMLDocument* pe=xmlForm.GetElementAt(di); if(!pe) continue; const SString* pid=pe->GetAttributeAs(L"id"); fprintf(stderr, "  item[%zu] tag=%ls id=%ls elems=%zu\n", di, (const wchar_t*)pe->GetTag(), pid? (const wchar_t*)*pid : L"(null)", pe->GetElementsCount()); }
+		{ SString dbgDoc; xmlForm.FormatDocumentToString(dbgDoc, 1); fprintf(stderr, "FORMDOC_BEGIN\n%ls\nFORMDOC_END\n", (const wchar_t*)dbgDoc); (void)dbgDoc; }
+		for (size_t di=0; di<xmlForm.GetElementsCount(); ++di) { SXMLDocument* pe=xmlForm.GetElementAt(di); if(!pe) continue; SString ed; pe->FormatDocumentToString(ed,1); fprintf(stderr,"ED_%zu %ls\n", di, (const wchar_t*)ed); }
+		for (size_t di=0; di<xmlForm.GetElementsCount(); ++di) { SXMLDocument* pe=xmlForm.GetElementAt(di); if(!pe||pe->GetTag()!=L"object") continue; const SString* pst=pe->GetAttributeAs(L"style"); if(!pst) continue; const SXMLDocument* pstyle=GetStyleAs((const wchar_t*)*pst); fprintf(stderr,"OBJSTYLE %ls -> %p\n",(const wchar_t*)*pst,(void*)pstyle); if(pstyle){SString sd; pstyle->FormatDocumentToString(sd,1); fprintf(stderr,"OBJSTYLE_BEGIN\n%ls\nOBJSTYLE_END\n",(const wchar_t*)sd);} }
+	}
 	for ( size_t i = 0; i < nCount; i ++ )
 	{
 		SXMLDocument *	pxmlTag = xmlForm.GetElementAt( i ) ;
@@ -472,6 +489,14 @@ SGLError SGLSkinManager::AddFormedPageItems
 		else if ( pxmlTag->GetTag() == L"scroll_bar" )
 		{
 			pItem = CreateScrollBarItem( *pxmlTag ) ;
+		}
+		else if ( pxmlTag->GetTag() == L"object" )
+		{
+			SString * pstrObjStyle = pxmlTag->GetAttributeAs( L"style" ) ;
+			if ( pstrObjStyle != NULL )
+			{
+				pItem = CreateFormedSprite( *pstrObjStyle ) ;
+			}
 		}
 		if ( pItem == NULL )
 		{

@@ -1,4 +1,5 @@
-﻿
+
+#include <cmath>
 #include <loquaty.h>
 
 using namespace	Loquaty ;

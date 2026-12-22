@@ -18,7 +18,9 @@ add_library(legacy_foundation STATIC
     "${LEGACY_GENERATED}/ESL/Source/eslstring.cpp"
     "${LEGACY_GENERATED}/ESL/Source/esldesc.cpp"
     "${LEGACY_RUNTIME_ROOT}/legacy_file.cpp"
-    "${LEGACY_PORT_ROOT}/platform.cpp")
+    "${LEGACY_PORT_ROOT}/platform.cpp"
+    "${LEGACY_PORT_ROOT}/win32_dll_runtime.cpp"
+    "${LEGACY_PORT_ROOT}/codes32.cpp")
 set_target_properties(legacy_foundation PROPERTIES POSITION_INDEPENDENT_CODE ON
     CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
 if(STUDYSTEADY_SDL3)
@@ -83,6 +85,9 @@ if(LEGACY_COMPILE_OBJECTS)
         "${LEGACY_RUNTIME_ROOT}/legacy_sprite_callbacks.cpp"
         "${LEGACY_RUNTIME_ROOT}/legacy_motion_graphics.cpp"
         "${LEGACY_RUNTIME_ROOT}/legacy_native_binding.cpp"
+        "${LEGACY_RUNTIME_ROOT}/legacy_win32_modules.cpp"
+        "${LEGACY_RUNTIME_ROOT}/codes32_exports.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/../native/winedvlo/winedvlo.cpp"
         "${LEGACY_GENERATED}/GLS3/Source/legacy_emc.cpp"
         "${LEGACY_GENERATED}/GLS3/Source/legacy_script_types.cpp"
         "${LEGACY_GENERATED}/GLS3/Source/glscs_compiler.cpp"

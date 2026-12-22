@@ -109,7 +109,7 @@ def main():
     if manifest.attrib["package"] != PACKAGE_ID:
         raise RuntimeError(f"The Android launcher manifest must use package ID {PACKAGE_ID}")
     java_source = SDL / "android-project/app/src/main/java"
-    if not (java_source / "org/libsdl/app/SDLActivity.java").is_file():
+    if not (java_source / "io/entisgls/sdl3/SDLActivity.java").is_file():
         raise RuntimeError("Pinned SDL3 source is missing; run tools/sdk/setup_sdl3.py first")
     provenance_path = ROOT / "vendor/sdl3-provenance.json"
     provenance = json.loads(provenance_path.read_text())
@@ -189,10 +189,15 @@ def main():
     if not lambda_stubs.is_file():
         raise RuntimeError(f"Android Java lambda stubs are missing: {lambda_stubs}")
     boot_classpath = str(lambda_stubs) + os.pathsep + str(platform)
+    # Optional pure-Java libraries (currently the XZ stream decoder used by the
+    # compact direct-install payload) are compiled into the same dex.
+    libraries = sorted((ROOT / "libs").glob("*.jar")) if (ROOT / "libs").is_dir() else []
     run([jdk / "bin/javac", "-encoding", "UTF-8", "-source", "8", "-target", "8",
-         "-bootclasspath", boot_classpath, "-d", BUILD / "classes", *java_files])
+         "-bootclasspath", boot_classpath, "-classpath", os.pathsep.join(str(path) for path in libraries),
+         "-d", BUILD / "classes", *java_files])
     run([jdk / "bin/jar", "cf", BUILD / "classes.jar", "-C", BUILD / "classes", "."])
-    run([sdk / "d8", "--lib", platform, "--min-api", "29", "--output", BUILD / "dex", BUILD / "classes.jar"])
+    run([sdk / "d8", "--lib", platform, "--min-api", "29", "--output", BUILD / "dex",
+         BUILD / "classes.jar", *libraries])
     # Profiles are explicitly namespaced; no game's default configuration,
     # archives, execution images or EXE is part of the generic launcher.
     asset_directories = ["compatibility", "licenses"]

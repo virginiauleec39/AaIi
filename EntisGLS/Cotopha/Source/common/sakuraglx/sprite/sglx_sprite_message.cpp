@@ -2184,7 +2184,9 @@ bool SGLSpriteMessage::OnLButtonDown
 		HitTestLinkInfo
 			( (int) eslRoundR64ToLInt(xPos),
 				(int) eslRoundR64ToLInt(yPos) ) ;
-	if ( m_pFocusLink == pHitLink )
+	// EGLS：pHitLink 与 m_pFocusLink 同为 NULL 时，原代码会误判为"点中了
+// 当前焦点链接"，随后解引用空指针 SIGSEGV（点在没有链接的文字上就会崩）。
+	if ( pHitLink != NULL && m_pFocusLink == pHitLink )
 	{
 		if ( pHitLink->m_status == LinkInfo::statusFocus )
 		{
@@ -2203,7 +2205,8 @@ bool SGLSpriteMessage::OnLButtonUp
 		HitTestLinkInfo
 			( (int) eslRoundR64ToLInt(xPos),
 				(int) eslRoundR64ToLInt(yPos) ) ;
-	if ( m_pFocusLink == pHitLink )
+	// EGLS：同上，命中不到链接时不能解引用 pHitLink。
+	if ( pHitLink != NULL && m_pFocusLink == pHitLink )
 	{
 		if ( pHitLink->m_status == LinkInfo::statusPushing )
 		{

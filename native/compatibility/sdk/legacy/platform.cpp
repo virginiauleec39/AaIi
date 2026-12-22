@@ -17,6 +17,7 @@
 #include <thread>
 #include <ctime>
 #include "platform/log.h"
+#include "win32_dll_runtime.h"
 
 void InitializeCriticalSection(CRITICAL_SECTION *cs) {
     pthread_mutexattr_t attr;
@@ -220,5 +221,15 @@ HMODULE GetModuleHandle(const char *name) {
     static HMODULE processModule = dlopen(nullptr, RTLD_LAZY);
     return name ? nullptr : processModule;
 }
-FARPROC GetProcAddress(HMODULE module, const char *name) { return module && name ? reinterpret_cast<FARPROC>(dlsym(module, name)) : nullptr; }
+// Windows system DLLs declared as Cotopha script modules resolve to the
+// in-process virtual modules of win32_dll_runtime instead of real binaries.
+HMODULE LoadLibrary(const char *name) { return study::win32rt::LoadLibrary(name); }
+HMODULE LoadLibraryA(const char *name) { return study::win32rt::LoadLibrary(name); }
+HMODULE LoadLibraryW(const wchar_t *name) { return study::win32rt::LoadLibraryWide(name); }
+BOOL FreeLibrary(HMODULE module) { return study::win32rt::FreeLibrary(module) ? TRUE : FALSE; }
+FARPROC GetProcAddress(HMODULE module, const char *name) {
+    if (study::win32rt::IsVirtualModule(module))
+        return reinterpret_cast<FARPROC>(study::win32rt::GetProcAddress(module, name));
+    return module && name ? reinterpret_cast<FARPROC>(dlsym(module, name)) : nullptr;
+}
 void OutputDebugString(const char *text) { study::platform::LogWrite(study::platform::LogPriority::Debug, "LegacyCotopha", text ? text : ""); }

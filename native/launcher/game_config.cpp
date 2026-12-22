@@ -79,8 +79,12 @@ std::string CleanUtf8(const std::string& source, bool& repaired) {
     for (std::size_t p=0;p<source.size();) {
         const auto first=static_cast<unsigned char>(source[p]);
         if (first<128) {
-            if (first<32 && first!=9 && first!=10 && first!=13)
-                throw ConfigError("Control character in XML configuration");
+            // A decoded resource may carry stray control bytes around an
+            // otherwise well-formed document; neutralize them instead of
+            // failing the whole launch on a single byte.
+            if (first<32 && first!=9 && first!=10 && first!=13) {
+                out+=' '; ++p; repaired=true; continue;
+            }
             out+=source[p++]; continue;
         }
         const unsigned count=first>=0xc2 && first<=0xdf ? 2 : first>=0xe0 && first<=0xef ? 3 : first>=0xf0 && first<=0xf4 ? 4 : 0;
@@ -342,6 +346,71 @@ public:
         return count;
     }
 };
+bool LooksUtf16(const std::string& text) {
+    if (text.size() < 4) return false;
+    // A byte-order mark settles it even when a trailing odd byte survives
+    // decoding, which is common for resources cut at a code-unit boundary.
+    if (static_cast<unsigned char>(text[0]) == 0xff && static_cast<unsigned char>(text[1]) == 0xfe) return true;
+    if (static_cast<unsigned char>(text[0]) == 0xfe && static_cast<unsigned char>(text[1]) == 0xff) return true;
+    if ((text.size() % 2) != 0) return false;
+    std::size_t zeros = 0;
+    const std::size_t units = text.size() / 2;
+    for (std::size_t i = 1; i < text.size(); i += 2)
+        if (text[i] == '\0') ++zeros;
+    return zeros * 10 >= units * 6;
+}
+
+std::string FromUtf16(const std::string& text) {
+    bool big = text.size() >= 2 && static_cast<unsigned char>(text[0]) == 0xfe &&
+               static_cast<unsigned char>(text[1]) == 0xff;
+    std::size_t p = text.size() >= 2 &&
+        ((static_cast<unsigned char>(text[0]) == 0xff && static_cast<unsigned char>(text[1]) == 0xfe) ||
+         (static_cast<unsigned char>(text[0]) == 0xfe && static_cast<unsigned char>(text[1]) == 0xff)) ? 2 : 0;
+    std::string out;
+    out.reserve(text.size());
+    while (p + 1 < text.size()) {
+        const auto first = static_cast<unsigned char>(text[p]);
+        const auto second = static_cast<unsigned char>(text[p + 1]);
+        p += 2;
+        uint32_t code = big ? (uint32_t(first) << 8 | second) : (uint32_t(second) << 8 | first);
+        if (code >= 0xd800 && code <= 0xdbff && p + 1 < text.size()) {
+            const auto lowFirst = static_cast<unsigned char>(text[p]);
+            const auto lowSecond = static_cast<unsigned char>(text[p + 1]);
+            const uint32_t low = big ? (uint32_t(lowFirst) << 8 | lowSecond) : (uint32_t(lowSecond) << 8 | lowFirst);
+            if (low >= 0xdc00 && low <= 0xdfff) {
+                p += 2;
+                code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+            } else code = 0xfffd;
+        } else if (code >= 0xd800 && code <= 0xdfff) code = 0xfffd;
+        if (code == 0 || code == 0xfeff) continue;
+        if (code < 32 && code != 9 && code != 10 && code != 13) { out += ' '; continue; }
+        AppendCodepoint(out, code);
+    }
+    // A resource cut at a code-unit boundary leaves one trailing byte; for
+    // little-endian text that byte is still part of the final ASCII character.
+    if (!big && p + 1 == text.size() && text[p] != '\0') out += text[p];
+    // The converted document is UTF-8, so its declaration must say so. Original
+    // documents often still name the wide or legacy code page they were
+    // authored in (for example Shift_JIS), which the reader would reject.
+    if (out.rfind("<?xml", 0) == 0) {
+        const auto end = out.find("?>");
+        if (end != std::string::npos) {
+            const auto head = Lower(out.substr(0, end));
+            const auto key = head.find("encoding");
+            if (key != std::string::npos) {
+                auto quote = out.find_first_of("\"'", key);
+                if (quote != std::string::npos && quote < end) {
+                    const auto close = out.find(out[quote], quote + 1);
+                    if (close != std::string::npos && close < end) {
+                        out.replace(quote + 1, close - quote - 1, "utf-8");
+                    }
+                }
+            }
+        }
+    }
+    return out;
+}
+
 std::string DecodeConfig(const std::vector<uint8_t>& bytes) {
     if (bytes.empty()) throw ConfigError("Empty IDR_COTOMI resource");
     std::size_t p = bytes.size() >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf ? 3 : 0;
@@ -364,9 +433,27 @@ std::string DecodeConfig(const std::vector<uint8_t>& bytes) {
         output.append(block.data(), got);
     }
     if (output.empty() || output.size() > maxXml) throw ConfigError("Invalid or oversized ERISAN IDR_COTOMI resource");
+    // Wide-character resources store UTF-16LE, which reaches the XML reader as
+    // alternating NUL bytes; convert before any trimming or validation sees the
+    // document, so a trailing terminator cannot shorten the last code unit.
+    if (LooksUtf16(output)) output = FromUtf16(output);
     // Native Windows resources sometimes include their string terminator.
     while (!output.empty() && output.back() == '\0') output.pop_back();
     return output;
+}
+
+std::string Excerpt(const std::string& text) {
+    std::string out;
+    const std::size_t limit = std::min<std::size_t>(900, text.size());
+    for (std::size_t i = 0; i < limit; ++i) {
+        const char c = text[i];
+        if (c == '\r') continue;
+        if (c == '\n') { out += " | "; continue; }
+        const auto byte = static_cast<unsigned char>(c);
+        out += byte < 32 ? '?' : c;
+    }
+    if (text.size() > limit) out += " ...";
+    return out;
 }
 
 // PE32 and PE32+ resource reader. All offsets are checked against file-backed
@@ -540,9 +627,29 @@ GameLaunchConfig NormalizeGameConfig(const fs::path& gameDir, const std::string&
     if (declaredEntry.empty())
         throw ConfigError("No Cotopha .csx entry script is declared in " + source +
             " (missing or empty <" + script->GetTag() + " src>). "
-            "This launcher requires a CSX script entry; native Windows applications "
+            "This runtime requires a CSX script entry; native Windows applications "
             "and other script runtimes are not supported by this entry point.");
-    result.entryScript = Path(root, declaredEntry, false);
+    // Distributions move the script under system/ while leaving the original
+    // configuration untouched; follow the same file name instead of failing.
+    std::string entrySource = declaredEntry;
+    {
+        std::string candidate = declaredEntry;
+        for (auto& c : candidate) if (c == '\\') c = '/';
+        const bool literal = candidate.find_first_of("$:") == std::string::npos;
+        auto present = [&](const std::string& relative) {
+            try { return io::Stat(root / fs::u8path(relative)).kind == io::FileInfo::Kind::File; }
+            catch (const std::exception&) { return false; }
+        };
+        if (literal && !present(candidate)) {
+            const auto slash = candidate.find_last_of('/');
+            const std::string base = slash == std::string::npos ? candidate : candidate.substr(slash + 1);
+            if (!base.empty() && present("system/" + base)) {
+                entrySource = "system/" + base;
+                result.warnings.push_back("Entry script moved to " + entrySource + " was located automatically");
+            }
+        }
+    }
+    result.entryScript = Path(root, entrySource, false);
     if (Lower(fs::u8path(result.entryScript).extension().u8string()) != ".csx")
         throw ConfigError("Unsupported entry format '" + result.entryScript + "': this runtime currently supports traditional Cotopha .csx only");
     result.compatibilityProfile = Attr(*script, "profile");
@@ -583,7 +690,23 @@ GameLaunchConfig NormalizeGameConfig(const fs::path& gameDir, const std::string&
         if (!node || node->GetType() == XmlNode::typeComment) continue;
         const auto tag = Utf8(node->GetTag());
         if (tag == "save_dir" || tag == "icon") continue;
-        if (tag == "module") throw ConfigError("Windows DLL modules are unsupported; this game needs a native compatibility module");
+        if (tag == "module") {
+            // Windows system DLL extension: keep the declaration for the SDK
+            // environment reader, where ECSEnvironment binds the DLL name to
+            // the self-developed Win32 runtime (virtual module with native
+            // exports) instead of loading a Windows binary.
+            NoChildren(*node);
+            auto owned = std::make_unique<XmlNode>();
+            auto& out = *owned;
+            out.SetTag("module");
+            CopyAttributes(*node, out, {"file", "arg"}, result);
+            if (!out.GetAttributeAs("file")) {
+                const auto legacyPath = Attr(*node, "path");
+                if (!legacyPath.empty()) Set(out, "file", legacyPath);
+            }
+            output->AddElement(owned.release());
+            continue;
+        }
         if (tag != "archive" && tag != "file" && tag != "fonts" && tag != "display" && tag != "vm" && tag != "sound" && tag != "opengl")
             throw ConfigError("Unsupported launch configuration element: <" + tag + ">");
         auto owned = std::make_unique<XmlNode>();
@@ -704,7 +827,14 @@ GameLaunchConfig DiscoverGame(const fs::path& gameDir, const fs::path& explicitC
         const auto& resource = resources.front();
         auto source = path.filename().u8string();
         if (resource.offset) source += ":embedded@" + std::to_string(resource.offset);
-        return NormalizeGameConfig(root, DecodeConfig(resource.bytes), source + ":IDR_COTOMI");
+        const auto decoded = DecodeConfig(resource.bytes);
+        try {
+            return NormalizeGameConfig(root, decoded, source + ":IDR_COTOMI");
+        } catch (const ConfigError& error) {
+            // Surface the decoded bytes so a field report identifies whether the
+            // resource failed to decode or simply does not describe a CSX game.
+            throw ConfigError(std::string(error.what()) + "\n[IDR_COTOMI decoded] " + Excerpt(decoded));
+        }
     };
     auto read = [&](const fs::path& path) {
         CheckContained(root, path);

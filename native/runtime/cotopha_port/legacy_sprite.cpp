@@ -1,3 +1,6 @@
+#include <typeinfo>
+#include <cstdio>
+#include <cstdlib>
 #include "compatibility/sdk/legacy/gls.h"
 #include "runtime/cotopha_port/legacy_sprite.h"
 #include "runtime/cotopha_port/legacy_sprite_draw.h"
@@ -147,9 +150,11 @@ void ECSSprite::RecordLegacyItemInteger(const wchar_t* id,const wchar_t* member,
 ESLError ECSSprite::BuildFormPage(std::shared_ptr<SakuraGL::SGLSkinManager> skin, const wchar_t* page) {
     GraphicsLock lock;
     auto* formed = ESLTypeCast<SakuraGL::SGLSpriteFormed>(sprite_.get());
+    if (getenv("AI_DUMP_CLASS")) fprintf(stderr, "BUILDFORM this=%p page=%ls skin=%p formed=%p def=%p\n", (void*)this, page ? page : L"(null)", (void*) skin.get(), (void*) formed, (void*) (skin ? skin->GetFormAs(page) : nullptr));
     if (!skin || !formed || !skin->GetFormAs(page)) return eslErrGeneral;
     Release();
-    if (skin->BuildFormedPage(*formed, page)) { Release(); return eslErrGeneral; }
+    if (skin->BuildFormedPage(*formed, page)) { Release(); if (getenv("AI_DUMP_CLASS")) fprintf(stderr, "BUILDFORM failed page=%ls\n", page ? page : L"(null)"); return eslErrGeneral; }
+    if (getenv("AI_DUMP_CLASS")) fprintf(stderr, "BUILDFORM ok page=%ls\n", page ? page : L"(null)");
     formSkin_ = std::move(skin);
     legacyPage_=page?page:L"";
     return eslErrSuccess;
@@ -380,7 +385,8 @@ ESLError ECSSprite::CallFunction(ECSContext &context, int index, ECSObjArray<ECS
         if (add && (error = context.GetArgumentAsInt(priority, args, 1, 0))) return error;
         auto *child = ESLTypeCast<ECSSprite>(context.GetArgumentObjectAs(args, add ? 2 : 1, L"Sprite"));
         if (!child) return ESLErrorMsg("Sprite child argument must be a Sprite");
-        if (add) {
+        if (add) { if (getenv("AI_DUMP_CLASS")) fprintf(stderr, "ADDSPRITE parentECS=%p parentNative=%p childECS=%p childNative=%p prio=%d parentID=%ls childID=%ls\n", (void*)this, (void*)sprite_.get(), (void*)child, (void*)child->sprite_.get(), priority, (const wchar_t*)sprite_->GetID(), (const wchar_t*)child->sprite_->GetID());
+            if (getenv("AI_DUMP_CLASS")) { SakuraGL::SGLRect rr; bool hg=child->sprite_->GetRectangle(rr); SakuraGL::SGLSize isz=child->sprite_->GetImageSize(); fprintf(stderr,"  CHILDINFO %p rect=(%d,%d,%d,%d) has=%d rsize=(%d,%d) trans=%d vis=%d kids=%zu type=%s\n", (void*)child->sprite_.get(), rr.left, rr.top, rr.right, rr.bottom, int(hg), isz.w, isz.h, int(child->sprite_->GetTransparency()), int(child->sprite_->IsVisible()), child->sprite_->GetChildCount(), typeid(*child->sprite_).name()); }
             for (auto *ancestor = sprite_.get(); ancestor; ancestor = ancestor->GetParent())
                 if (ancestor == child->sprite_.get()) return ESLErrorMsg("Sprite parenting would create a cycle");
             if (auto *parent = child->sprite_->GetParent()) parent->DetachChild(child->sprite_.get());

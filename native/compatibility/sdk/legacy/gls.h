@@ -32,6 +32,7 @@ class EMCFile;
 #include "runtime/cotopha_port/legacy_audio_player.h"
 #include "runtime/cotopha_port/legacy_movie.h"
 #include "runtime/cotopha_port/legacy_native_binding.h"
+#include "runtime/cotopha_port/legacy_win32_modules.h"
 #include <glscs_execution_image_linker.h>
 #include <glscs_execution_image_compiler.h>
 #include <glscs_assembler.h>

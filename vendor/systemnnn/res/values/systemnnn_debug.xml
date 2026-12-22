@@ -1,0 +1,30 @@
+<resources>
+    <string name="systemnnn_debug_mode">调试模式</string>
+    <string name="systemnnn_fps_limit">帧率限制</string>
+    <string-array name="systemnnn_debug_lines">
+        <item>实时 %1$s FPS</item>
+        <item>限帧 %1$s</item>
+        <item>图层 %1$d/%2$d</item>
+        <item>字号 %1$d%%</item>
+        <item>语音 %1$d</item>
+        <item>音效 %1$d</item>
+        <item>警告 %1$d</item>
+        <item>提交失败 %1$d</item>
+    </string-array>
+    <string-array name="systemnnn_debug_states">
+        <item>运行</item>
+        <item>绘制</item>
+        <item>转场</item>
+        <item>对白</item>
+        <item>选项</item>
+        <item>结束</item>
+        <item>错误</item>
+        <item>影片</item>
+        <item>地点</item>
+        <item>菜单</item>
+        <item>互动</item>
+        <item>启动</item>
+        <item>开场</item>
+        <item>标题</item>
+    </string-array>
+</resources>
