@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
@@ -43,12 +44,14 @@ private val bubbles: List<Bubble> = run {
 }
 
 /**
- * Themed particle background: a flat solid backdrop with slow bubbles rising from
- * the bottom edge, lit from the top-left like real soap bubbles.
+ * Themed particle background: a soft vertical gradient with two slow glow
+ * blobs and bubbles rising from the bottom edge, lit from the top-left like
+ * real soap bubbles.
  *
  * The canvas is the Liquid Glass backdrop layer, so every glass surface above
- * it blurs, tints and refracts these bubbles while the pages scroll. Colours
- * come from [EglsPalette], which follows the system dark / light setting.
+ * it blurs, tints and refracts the gradient, glow and bubbles while the pages
+ * scroll — that moving colour underneath is what sells the liquid material.
+ * Colours come from [EglsPalette], i.e. the theme picked in 设置 → 外观.
  */
 @Composable
 fun EglsBubbleBackdrop(modifier: Modifier = Modifier) {
@@ -69,8 +72,36 @@ fun EglsBubbleBackdrop(modifier: Modifier = Modifier) {
         val w = size.width
         val h = size.height
 
-        // 纯色底色（EGLS 1.2 起不再使用任何渐变色）。
-        drawRect(color = palette.backdropBottom, size = size)
+        // 主题渐变底色：上浅下深，玻璃滑过时折射出的明暗会跟着流动。
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(palette.backdropTop, palette.backdropBottom),
+                startY = 0f,
+                endY = h,
+            ),
+            size = size,
+        )
+
+        // 两团缓慢漂移的主题微光（左上 + 右下），给液态玻璃提供可折射的色块。
+        val drift = sin(clock * 2f * PI.toFloat()) * w * 0.04f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(palette.glow, Color.Transparent),
+                center = Offset(w * 0.18f + drift, h * 0.16f),
+                radius = w * 0.85f,
+            ),
+            radius = w * 0.85f,
+            center = Offset(w * 0.18f + drift, h * 0.16f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(palette.glow.copy(alpha = palette.glow.alpha * 0.7f), Color.Transparent),
+                center = Offset(w * 0.88f - drift, h * 0.82f),
+                radius = w * 0.75f,
+            ),
+            radius = w * 0.75f,
+            center = Offset(w * 0.88f - drift, h * 0.82f),
+        )
 
         val strokeWidth = 1.dp.toPx()
         for (bubble in bubbles) {
@@ -82,9 +113,16 @@ fun EglsBubbleBackdrop(modifier: Modifier = Modifier) {
             val radius = w * bubble.radius
             if (y + radius < 0f || y - radius > h) continue
 
-            // 气泡本体：半透明纯色圆 + 描边 + 高光点（无渐变）。
+            // 气泡本体：左上亮、右下透的径向渐变 + 描边 + 高光点，像真肥皂泡。
             drawCircle(
-                color = palette.bubble.copy(alpha = bubble.alpha * 0.35f),
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        palette.bubble.copy(alpha = bubble.alpha * 0.55f),
+                        palette.bubble.copy(alpha = bubble.alpha * 0.12f),
+                    ),
+                    center = Offset(x - radius * 0.35f, y - radius * 0.35f),
+                    radius = radius * 1.4f,
+                ),
                 radius = radius,
                 center = Offset(x, y),
             )

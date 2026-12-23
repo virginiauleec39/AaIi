@@ -73,11 +73,24 @@ fun SettingsScreen(
         Spacer(Modifier.height(18.dp))
 
         // ---- 外观 -------------------------------------------------------------
+        // 主题点一下切下一个：跟随系统 → 浅色 → 深色 → 海蓝 → 樱粉 → 紫晶，
+        // 立刻生效并记住，下次打开还是这个主题。
         SectionLabel("外观")
         GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
-            ValueRow(label = "主题", value = if (palette.dark) "深色" else "浅色")
+            GlassLinkRow(
+                label = "主题",
+                value = EglsAppearance.choice.label,
+                onClick = { EglsAppearance.cycle(context) },
+                backdrop = backdrop,
+                glyph = EglsGlyph.SLIDERS,
+            )
             GlassDivider()
-            ValueRow(label = "跟随系统", value = if (systemDark) "深色" else "浅色")
+            ValueRow(
+                label = "当前配色",
+                value = if (palette.dark) "深色" else "浅色",
+            )
+            GlassDivider()
+            ValueRow(label = "系统外观", value = if (systemDark) "深色" else "浅色")
         }
 
         Spacer(Modifier.height(18.dp))
