@@ -359,6 +359,7 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
                 EglsPrefs.RUNTIME_SYSNNN -> systemNnnReadiness(target, names)
                 EglsPrefs.RUNTIME_BGI -> bgiReadiness(target, names)
                 EglsPrefs.RUNTIME_CMVS -> cmvsReadiness(target, names)
+                EglsPrefs.RUNTIME_KRKZ -> krkrzReadiness(target, names)
                 else -> ResourceStore.readiness(app, target)
             }
             main.post {
@@ -378,6 +379,7 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
                     EglsPrefs.RUNTIME_SYSNNN -> "资源可读取，识别为 SystemNNN 游戏（Emberfall），$source。"
                     EglsPrefs.RUNTIME_BGI -> "资源可读取，识别为 Ethornell / BGI 游戏（openbgi），$source。"
                     EglsPrefs.RUNTIME_CMVS -> "资源可读取，识别为 CMVS 游戏（cmvs-rs），$source。"
+                    EglsPrefs.RUNTIME_KRKZ -> "资源可读取，识别为 Kirikiri Z 游戏（krkrz 自研引擎），$source。"
                     else -> "资源可读取，启动时将识别配置并检查兼容性。"
                 }
                 // 汉化启动文件（euphoria_sc.exe / SaDisticBlooD_chs.exe 这类）：
@@ -436,6 +438,13 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
             val info = access.stat(if (relative.isEmpty()) name else "$relative/$name")
             if (info[0] == 2L && depth < 1) collectNames(access, if (relative.isEmpty()) name else "$relative/$name", out, depth + 1)
         }
+    }
+
+    /** Kirikiri Z 检查：根目录要有 *.xp3 封包或 startup.tjs。 */
+    private fun krkrzReadiness(game: ResourceStore.Game, names: List<String>): String? {
+        if (game.tree == null && !game.directory.isDirectory) return "游戏目录不存在，请重新导入。"
+        if (!KrkrzRuntime.markerNames(names)) return "未找到 Kirikiri 游戏文件（*.xp3 封包或 startup.tjs）。"
+        return null
     }
 
     /** AliceSoft 运行时检查：目录里要有 AliceSoft 引擎的标记文件；SAF 目录可以复制或直连。 */
@@ -594,6 +603,12 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra("game_id", target.id)
                     .putExtra("cmvs_dir", directory.absolutePath)
+                    .putExtra("game_exe", chosenExe))
+                EglsPrefs.RUNTIME_KRKZ -> app.startActivity(Intent(app, KrkrzActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra("game_id", target.id)
+                    .putExtra("krkrz_dir", directory.absolutePath)
+                    .putExtra("game_title", target.name)
                     .putExtra("game_exe", chosenExe))
             }
             true

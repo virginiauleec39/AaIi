@@ -1,9 +1,12 @@
 {
-  "version": "1.0.3",
-  "versionCode": 4,
+  "version": "1.0.4",
+  "versionCode": 5,
   "publishedAt": "2026-12-24",
   "url": "https://github.com/virginiauleec39/AaIi",
   "notes": [
+    "版本号更新为 1.0.4。",
+    "新增自研 Kirikiri Z（krkrz）引擎第一阶段：自动识别 XP3 封包游戏，解析封包索引与入口脚本；TJS2 虚拟机与渲染在内核侧自研中。",
+    "汉化加载重写为 PatchLoader 统一加载计划。",
     "版本号更新为 1.0.3。",
     "汉化加载修复：euphoria_sc.exe 这类小加载器汉化（同名 .pack/.dll 配套）不再报文件加载失败、也不再上赶着启动原版，启动时识别配套补丁文件并按补丁方式加载。",
     "引擎设置保存修复：文本编码等设置按游戏目录稳定保存，不再自动变回 auto。",

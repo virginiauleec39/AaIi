@@ -659,6 +659,7 @@ private fun runtimeLabel(runtime: String): String = when (runtime) {
     EglsPrefs.RUNTIME_SYSNNN -> "SystemNNN"
     EglsPrefs.RUNTIME_BGI -> "Ethornell/BGI"
     EglsPrefs.RUNTIME_CMVS -> "CMVS"
+    EglsPrefs.RUNTIME_KRKZ -> "Kirikiri Z（krkrz）"
     else -> "自动"
 }
 
