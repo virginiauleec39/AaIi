@@ -12,33 +12,64 @@ import java.util.Locale
  * 用户再去详情页手动切「启动 EXE」。
  *
  * 识别规则（只看游戏目录顶层文件名，不读文件内容）：
- * - 文件名（去掉 .exe）按 `_`、`-`、`.`、空格、括号切成词元；
- * - 词元命中简体标记（chs / sc / gbk / gb2312 / zhs / cn / zh-cn 等）、
- *   繁体标记（cht / tc / big5 / zht / zh-tw 等）或通用标记
- *   （chinese / zh），或文件名里直接带「汉化 / 中文 / 简体 / 繁体 / 简中 / 繁中」，
- *   就认定为汉化启动文件。要求词元边界是为了避免把 `scene.exe`、
- *   `music.exe` 这类普通名字误判成带 sc 标记。
+ * - 汉化标记可以带版本号或后缀，标记后面跟什么都认：
+ *   `SaDisticBlooD_chs.0110.exe`、`game_chs0110.exe`、`game_chs_v2.exe`、
+ *   `game_chs-1.10.exe`、`game_chs_fix.exe`、`game[chs].exe`、
+ *   `gameCHS.exe`、`游戏汉化版.exe`、`game_简体中文.exe` 等。
+ * - 简体标记 chs / sc / gbk / gb2312 / zhs / cn / zh-cn，繁体标记
+ *   cht / tc / big5 / zht / zh-tw，通用标记 chinese / zh，以及中文词
+ *   汉化 / 简体 / 简中 / 繁体 / 繁中 / 中文。短标记（sc / tc / cn / tw）
+ *   要求前面有分隔符，避免把 `scene.exe`、`music.exe` 误判。
  * - 安装/卸载/配置类 EXE（setup / install / uninstall / config 等）即使
  *   带汉化标记也不选，它们不是游戏入口。
- * - 多个候选时优先选与原版 EXE 同名加标记的那个
- *   （`euphoria.exe` + `euphoria_sc.exe`），其次按标记强度、文件名排序，
- *   结果确定，不随目录枚举顺序变化。
+ * - 多个候选时：先选去掉标记和版本号后能与原版 EXE 对上的
+ *   （`euphoria.exe` + `euphoria_sc.exe`）；其次按标记强度；再按版本号
+ *   从高到低自动算（没写版本号按 0 算，`_chs.0110` > `_chs.0001` >
+ *   `_chs`，`_chs_v1.10` > `_chs_v1.2`）；最后按文件名，保证结果稳定。
  */
 object ChinesePatchExe {
 
-    /** 简体中文标记词元。 */
-    private val SIMPLIFIED_TOKENS = setOf("chs", "sc", "gbk", "gb2312", "zhs", "cn")
+    private enum class Kind { SIMPLIFIED, TRADITIONAL, GENERIC }
 
-    /** 繁体中文标记词元。 */
-    private val TRADITIONAL_TOKENS = setOf("cht", "tc", "big5", "zht", "tw")
+    /** 一个汉化标记：文本、简繁、强度、是否允许直接粘在游戏名后面。 */
+    private data class Marker(
+        val text: String,
+        val kind: Kind,
+        val strength: Int,
+        val allowAttached: Boolean,
+    )
 
-    /** 不区分简繁的中文标记词元。 */
-    private val GENERIC_TOKENS = setOf("chinese", "zh")
+    private val MARKERS = listOf(
+        Marker("gb2312", Kind.SIMPLIFIED, 100, true),
+        Marker("big5", Kind.TRADITIONAL, 100, true),
+        Marker("chinese", Kind.GENERIC, 90, true),
+        Marker("chs", Kind.SIMPLIFIED, 100, true),
+        Marker("cht", Kind.TRADITIONAL, 100, true),
+        Marker("gbk", Kind.SIMPLIFIED, 100, true),
+        Marker("zhs", Kind.SIMPLIFIED, 95, true),
+        Marker("zht", Kind.TRADITIONAL, 95, true),
+        Marker("zh-cn", Kind.SIMPLIFIED, 95, false),
+        Marker("zh-tw", Kind.TRADITIONAL, 95, false),
+        Marker("zh_cn", Kind.SIMPLIFIED, 95, false),
+        Marker("zh_tw", Kind.TRADITIONAL, 95, false),
+        Marker("cn", Kind.SIMPLIFIED, 85, false),
+        Marker("sc", Kind.SIMPLIFIED, 90, false),
+        Marker("tc", Kind.TRADITIONAL, 90, false),
+        Marker("tw", Kind.TRADITIONAL, 80, false),
+        Marker("zh", Kind.GENERIC, 80, false),
+    )
 
     /** 文件名里直接出现的中文标记（不要求词元边界）。 */
-    private val SIMPLIFIED_WORDS = listOf("汉化", "简体", "简中")
-    private val TRADITIONAL_WORDS = listOf("繁体", "繁中")
-    private val GENERIC_WORDS = listOf("中文")
+    private val WORD_MARKERS = listOf(
+        "简体中文" to Kind.SIMPLIFIED,
+        "繁体中文" to Kind.TRADITIONAL,
+        "汉化" to Kind.SIMPLIFIED,
+        "简体" to Kind.SIMPLIFIED,
+        "简中" to Kind.SIMPLIFIED,
+        "繁体" to Kind.TRADITIONAL,
+        "繁中" to Kind.TRADITIONAL,
+        "中文" to Kind.GENERIC,
+    )
 
     /** 不是游戏入口的 EXE：带这些词元的一律不自动选。 */
     private val EXCLUDED_TOKENS = setOf(
@@ -49,26 +80,34 @@ object ChinesePatchExe {
 
     private val TOKEN_SEPARATORS = Regex("[_\\-.\\s\\[\\]()]+")
 
+    /**
+     * 标记后面的版本号：分隔符 + 可选 v/ver + 数字组。
+     * `chs.0110` → [110]，`chs_v1.10` → [1, 10]，`chs2` → [2]，
+     * 没写版本号 → 空（按 0 算）。
+     */
+    private val VERSION_AFTER_MARKER =
+        Regex("^[ _\\-.]*(?:ver|version|v)?[ _\\-.]*(\\d+(?:[._-]\\d+)*)")
+
+    /** 一次识别结果：简繁、强度、版本号、去掉标记后的原版名。 */
+    private data class Analysis(
+        val kind: Kind,
+        val strength: Int,
+        val version: List<Int>,
+        val base: String,
+    )
+
     /** [name] 是不是顶层的汉化启动 EXE（例如 `euphoria_sc.exe`）。 */
-    fun isChinesePatchExe(name: String): Boolean = score(name) > 0
+    fun isChinesePatchExe(name: String): Boolean = analyze(name) != null
 
     /**
      * 汉化 EXE 对应的脚本文本编码提示：简体/通用为 `gbk`，繁体为 `big5`，
      * 不是汉化 EXE 返回 null。给 YU-RIS / BGI 这类不读 EXE、只认编码设置
      * 的运行时用：识别到汉化 EXE 且用户编码是 auto 时，按这个编码加载。
      */
-    fun textEncoding(name: String): String? {
-        val stem = stemOf(name) ?: return null
-        val tokens = tokensOf(stem)
-        if (isExcluded(stem, tokens)) return null
-        return when {
-            tokens.any { it in TRADITIONAL_TOKENS } ||
-                TRADITIONAL_WORDS.any { it in stem } -> "big5"
-            tokens.any { it in SIMPLIFIED_TOKENS || it in GENERIC_TOKENS } ||
-                SIMPLIFIED_WORDS.any { it in stem } ||
-                GENERIC_WORDS.any { it in stem } -> "gbk"
-            else -> null
-        }
+    fun textEncoding(name: String): String? = when (analyze(name)?.kind) {
+        Kind.TRADITIONAL -> "big5"
+        Kind.SIMPLIFIED, Kind.GENERIC -> "gbk"
+        null -> null
     }
 
     /**
@@ -77,24 +116,56 @@ object ChinesePatchExe {
      */
     fun detect(names: Collection<String>): String? {
         val exes = names.filter { !it.contains('/') && it.lowercase(Locale.ROOT).endsWith(".exe") }
-        val stems = exes.mapNotNull { stemOf(it) }.toSet()
+        val siblingBases = exes.mapNotNull { stemOf(it) }.map { normalize(it) }.toSet()
         return exes
-            .map { it to score(it, stems) }
-            .filter { it.second > 0 }
-            .sortedWith(
-                compareByDescending<Pair<String, Int>> { it.second }
-                    .thenBy { it.first.lowercase(Locale.ROOT) }
-            )
+            .mapNotNull { name -> analyze(name)?.let { name to it } }
+            .sortedWith(candidateComparator(siblingBases))
             .firstOrNull()?.first
     }
 
-    /** 启动 EXE 候选排序：汉化 EXE 排最前，其余按文件名。 */
+    /** 启动 EXE 候选排序：汉化 EXE（新版本在前）排最前，其余按文件名。 */
     fun sortCandidates(exes: List<String>): List<String> {
-        val stems = exes.mapNotNull { stemOf(it) }.toSet()
-        return exes.sortedWith(
-            compareByDescending<String> { score(it, stems) }
-                .thenBy { it.lowercase(Locale.ROOT) }
-        )
+        val siblingBases = exes.mapNotNull { stemOf(it) }.map { normalize(it) }.toSet()
+        val analyses = exes.associateWith { analyze(it) }
+        return exes.sortedWith { a, b ->
+            val left = analyses[a]
+            val right = analyses[b]
+            when {
+                left != null && right != null ->
+                    candidateComparator(siblingBases).compare(a to left, b to right)
+                left != null -> -1
+                right != null -> 1
+                else -> a.lowercase(Locale.ROOT).compareTo(b.lowercase(Locale.ROOT))
+            }
+        }
+    }
+
+    /**
+     * 候选排序：与原版同名优先 → 标记强度 → 版本号高优先（自动算，
+     * 没版本号按 0）→ 文件名。返回负数表示左边排前面。
+     */
+    private fun candidateComparator(siblingBases: Set<String>): Comparator<Pair<String, Analysis>> =
+        Comparator { (nameA, a), (nameB, b) ->
+            val matchA = if (a.base.isNotEmpty() && a.base in siblingBases) 1 else 0
+            val matchB = if (b.base.isNotEmpty() && b.base in siblingBases) 1 else 0
+            when {
+                matchA != matchB -> matchB - matchA
+                a.strength != b.strength -> b.strength - a.strength
+                else -> {
+                    val byVersion = compareVersions(b.version, a.version)
+                    if (byVersion != 0) byVersion
+                    else nameA.lowercase(Locale.ROOT).compareTo(nameB.lowercase(Locale.ROOT))
+                }
+            }
+        }
+
+    /** 版本号逐段比较，缺的段按 0：[1,10] > [1,2]，[110] > [1] > []。 */
+    private fun compareVersions(a: List<Int>, b: List<Int>): Int {
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val diff = (a.getOrElse(i) { 0 }).compareTo(b.getOrElse(i) { 0 })
+            if (diff != 0) return diff
+        }
+        return 0
     }
 
     /** 顶层 .exe 的小写主名；不是顶层 .exe 返回 null。 */
@@ -105,31 +176,85 @@ object ChinesePatchExe {
         return lower.dropLast(4).takeIf { it.isNotEmpty() }
     }
 
-    private fun tokensOf(stem: String): List<String> =
-        stem.split(TOKEN_SEPARATORS).filter { it.isNotEmpty() }
+    /** 名字归一化：分隔符统一成 _，方便与原版 EXE 对名。 */
+    private fun normalize(stem: String): String =
+        stem.split(TOKEN_SEPARATORS).filter { it.isNotEmpty() }.joinToString("_")
 
-    private fun isExcluded(stem: String, tokens: List<String>): Boolean =
-        tokens.any { it in EXCLUDED_TOKENS } || EXCLUDED_WORDS.any { it in stem }
+    private fun isExcluded(stem: String): Boolean {
+        val tokens = stem.split(TOKEN_SEPARATORS).filter { it.isNotEmpty() }
+        return tokens.any { it in EXCLUDED_TOKENS } || EXCLUDED_WORDS.any { it in stem }
+    }
 
     /**
-     * 汉化标记强度，0 = 不是汉化 EXE。[siblingStems] 是同目录其他 EXE 的
-     * 主名集合：去掉汉化标记后能对上原版 EXE 的额外加分。
+     * 分析一个文件名是不是汉化 EXE。找所有标记出现位置，取强度最高、
+     * 版本号最新的那个；标记后面跟版本号、fix、final、版 等后缀都认。
      */
-    private fun score(name: String, siblingStems: Set<String> = emptySet()): Int {
-        val stem = stemOf(name) ?: return 0
-        val tokens = tokensOf(stem)
-        if (isExcluded(stem, tokens)) return 0
-        var score = when {
-            tokens.any { it in SIMPLIFIED_TOKENS || it in TRADITIONAL_TOKENS } -> 100
-            SIMPLIFIED_WORDS.any { it in stem } || TRADITIONAL_WORDS.any { it in stem } -> 90
-            tokens.any { it in GENERIC_TOKENS } || GENERIC_WORDS.any { it in stem } -> 80
-            else -> return 0
+    private fun analyze(name: String): Analysis? {
+        val stem = stemOf(name) ?: return null
+        if (isExcluded(stem)) return null
+
+        var best: Analysis? = null
+        fun consider(candidate: Analysis) {
+            val current = best
+            if (current == null ||
+                candidate.strength > current.strength ||
+                (candidate.strength == current.strength &&
+                    compareVersions(candidate.version, current.version) > 0)
+            ) {
+                best = candidate
+            }
         }
-        // euphoria_sc 去掉标记词元后是 euphoria，与原版 euphoria.exe 对得上。
-        val base = tokens.filterNot {
-            it in SIMPLIFIED_TOKENS || it in TRADITIONAL_TOKENS || it in GENERIC_TOKENS
-        }.joinToString("_")
-        if (base.isNotEmpty() && base != stem && base in siblingStems) score += 20
-        return score
+
+        // 英文/拼音标记：chs、sc、gbk、zh-cn……
+        for (marker in MARKERS) {
+            var from = 0
+            while (true) {
+                val index = stem.indexOf(marker.text, from)
+                if (index < 0) break
+                from = index + 1
+                val before = stem.getOrNull(index - 1)
+                val afterIndex = index + marker.text.length
+                val after = stem.getOrNull(afterIndex)
+                // 前面：开头、分隔符、中文，或（强标记）直接粘在游戏名后。
+                val beforeOk = before == null || !before.isAsciiLetterOrDigit() ||
+                    (marker.allowAttached && before.isAsciiLetter())
+                // 后面：结尾、分隔符、数字（版本号），或 v+数字（v2）。
+                val afterOk = after == null || !after.isAsciiLetter() || after.isDigit() ||
+                    (after == 'v' && stem.getOrNull(afterIndex + 1)?.isDigit() == true)
+                if (!beforeOk || !afterOk) continue
+                val suffix = stem.substring(afterIndex)
+                val version = parseVersion(suffix)
+                val base = normalize(stem.substring(0, index))
+                consider(Analysis(marker.kind, marker.strength, version, base))
+            }
+        }
+
+        // 中文标记：汉化、简体、繁中……后面可以跟「版」和版本号。
+        for ((word, kind) in WORD_MARKERS) {
+            var from = 0
+            while (true) {
+                val index = stem.indexOf(word, from)
+                if (index < 0) break
+                from = index + 1
+                val suffix = stem.substring(index + word.length)
+                    .removePrefix("版").removePrefix("补丁")
+                val version = parseVersion(suffix)
+                val base = normalize(stem.substring(0, index))
+                consider(Analysis(kind, 95, version, base))
+            }
+        }
+
+        return best
     }
+
+    /** 从标记后面的后缀里抠版本号；没有数字返回空（按 0 算）。 */
+    private fun parseVersion(suffix: String): List<Int> {
+        val match = VERSION_AFTER_MARKER.find(suffix) ?: return emptyList()
+        return match.groupValues[1]
+            .split('.', '_', '-')
+            .mapNotNull { it.toIntOrNull() }
+    }
+
+    private fun Char.isAsciiLetter(): Boolean = this in 'a'..'z'
+    private fun Char.isAsciiLetterOrDigit(): Boolean = isAsciiLetter() || isDigit()
 }

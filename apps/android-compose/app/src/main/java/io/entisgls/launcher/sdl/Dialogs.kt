@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
 
@@ -588,5 +589,103 @@ fun DisclaimerDialog(backdrop: Backdrop, onDismiss: () -> Unit) {
         )
         Spacer(Modifier.height(10.dp))
         GlassButton(label = "关闭", onClick = onDismiss, backdrop = backdrop, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** WebDAV 存档同步设置：服务器地址 / 账号 / 密码 / 远程目录，可测试连接。 */
+@Composable
+fun WebDavDialog(backdrop: Backdrop, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val palette = Egls.palette
+    val initial = remember { SaveSync.loadConfig(context) }
+    var url by remember { mutableStateOf(initial.url) }
+    var username by remember { mutableStateOf(initial.username) }
+    var password by remember { mutableStateOf(initial.password) }
+    var remoteDir by remember { mutableStateOf(initial.remoteDir) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var testing by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    @Composable
+    fun field(label: String, value: String, hint: String, onChange: (String) -> Unit) {
+        Txt(label, size = 12.sp, weight = FontWeight.SemiBold, color = palette.dim)
+        Spacer(Modifier.height(6.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = TextStyle(color = palette.ink, fontSize = 14.sp),
+            cursorBrush = SolidColor(palette.accent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(palette.track)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) {
+                        Txt(hint, size = 13.sp, color = palette.dim.copy(alpha = 0.7f), maxLines = 1)
+                    }
+                    inner()
+                }
+            },
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+
+    DialogScaffold(backdrop = backdrop, onDismiss = onDismiss) {
+        Txt("WebDAV 存档同步", size = 18.sp, weight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Txt(
+            "存档会以 zip 上传到远程目录，文件名是游戏名。密码只存在本机。",
+            size = 12.sp, color = palette.dim, lineHeight = 17.sp,
+        )
+        Spacer(Modifier.height(14.dp))
+        field("服务器地址", url, "https://dav.example.com") { url = it }
+        field("账号", username, "用户名") { username = it }
+        field("密码", password, "密码或应用专用密码") { password = it }
+        field("远程目录", remoteDir, "/AaIi/saves") { remoteDir = it }
+        status?.let {
+            Txt(it, size = 13.sp, color = palette.accent, lineHeight = 18.sp)
+            Spacer(Modifier.height(12.dp))
+        }
+        GlassButton(
+            label = if (testing) "测试中…" else "测试连接",
+            onClick = {
+                if (testing) return@GlassButton
+                testing = true
+                status = null
+                val config = SaveSync.WebDavConfig(url, username, password, remoteDir)
+                scope.launch {
+                    status = try {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            SaveSync.testConnection(config)
+                        }
+                    } catch (error: Exception) {
+                        "连接失败：${error.message ?: error.javaClass.simpleName}"
+                    }
+                    testing = false
+                }
+            },
+            backdrop = backdrop,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = url.isNotBlank() && !testing,
+        )
+        Spacer(Modifier.height(10.dp))
+        GlassButton(
+            label = "保存",
+            onClick = {
+                SaveSync.saveConfig(
+                    context,
+                    SaveSync.WebDavConfig(url, username, password, remoteDir),
+                )
+                onDismiss()
+            },
+            backdrop = backdrop,
+            modifier = Modifier.fillMaxWidth(),
+            accent = true,
+        )
+        Spacer(Modifier.height(10.dp))
+        GlassButton(label = "取消", onClick = onDismiss, backdrop = backdrop, modifier = Modifier.fillMaxWidth())
     }
 }
