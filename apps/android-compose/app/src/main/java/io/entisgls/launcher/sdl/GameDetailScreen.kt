@@ -70,7 +70,7 @@ fun GameDetailScreen(
     var engine by remember(game.id) {
         // 手动选的启动 EXE 可能只存在按目录存的第二份里（重装/重新导入后），
         // 打开详情页时先把它找回來显示，不要一进来就显示「自动」。
-        val stored = EglsPrefs.readEngine(context, game.id)
+        val stored = EglsPrefs.readEngineForGame(context, game)
         mutableStateOf(
             if (stored.exe.isBlank()) stored.copy(exe = EglsPrefs.readExeChoice(context, game))
             else stored
@@ -201,7 +201,7 @@ fun GameDetailScreen(
                     val updated = engine.copy(exe = next)
                     engine = updated
                     // 两份都存：按条目 id 的引擎设置 + 按游戏目录的稳定存档。
-                    EglsPrefs.writeEngine(context, game.id, updated)
+                    EglsPrefs.writeEngineForGame(context, game, updated)
                     EglsPrefs.writeExeChoice(context, game, next)
                 },
                 backdrop = backdrop,

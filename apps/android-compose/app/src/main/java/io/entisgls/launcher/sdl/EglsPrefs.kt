@@ -209,13 +209,16 @@ object EglsPrefs {
         readEngine(context, gameId).aliceEngine
 
     /** 真正用来启动的运行时：设置里的选择，auto 时按游戏文件识别。 */
-    fun resolveRuntime(names: Collection<String>, gameId: String, context: Context): String {
-        val chosen = readRuntime(context, gameId)
+    fun resolveRuntime(names: Collection<String>, game: ResourceStore.Game, context: Context): String {
+        val chosen = readEngineForGame(context, game).runtime
         return if (chosen == RUNTIME_AUTO) AliceSoftRuntime.detectRuntime(names) else chosen
     }
 
-    fun readEngine(context: Context, gameId: String): EngineSettings {
-        val prefs = context.getSharedPreferences(ENGINE_PREFS_PREFIX + gameId, Context.MODE_PRIVATE)
+    fun readEngine(context: Context, gameId: String): EngineSettings =
+        readEnginePrefs(context, ENGINE_PREFS_PREFIX + gameId)
+
+    private fun readEnginePrefs(context: Context, prefsName: String): EngineSettings {
+        val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         return EngineSettings(
             hud = prefs.getBoolean("hud", false),
             // 默认开启 60 FPS（与原版运行节奏一致），用户可以自己关掉。
@@ -233,8 +236,11 @@ object EglsPrefs {
         )
     }
 
-    fun writeEngine(context: Context, gameId: String, settings: EngineSettings) {
-        context.getSharedPreferences(ENGINE_PREFS_PREFIX + gameId, Context.MODE_PRIVATE).edit()
+    fun writeEngine(context: Context, gameId: String, settings: EngineSettings) =
+        writeEnginePrefs(context, ENGINE_PREFS_PREFIX + gameId, settings)
+
+    private fun writeEnginePrefs(context: Context, prefsName: String, settings: EngineSettings) {
+        context.getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit()
             .putBoolean("hud", settings.hud)
             .putBoolean("fps_enabled", settings.fpsEnabled)
             .putInt("fps_limit", settings.fpsLimit.coerceIn(1, 240))
@@ -276,7 +282,52 @@ object EglsPrefs {
      * 存的第二份；都没有返回空串（自动，启动时识别汉化 EXE）。
      */
     fun manualExe(context: Context, game: ResourceStore.Game): String =
-        readEngine(context, game.id).exe.ifBlank { readExeChoice(context, game) }
+        readEngineForGame(context, game).exe.ifBlank { readExeChoice(context, game) }
+
+    /**
+     * 引擎设置的稳定存档：和启动 EXE 一样按游戏目录存一份，不只按条目 id。
+     * 条目 id 导入时随机生成，重新导入/换条目后 id 变了，只按 id 存的
+     * 文本编码等设置就会「自动变回 auto」。读写都走这里：优先稳定存档，
+     * 没有再回退旧的按 id 存档；写时两份都写。
+     */
+    private fun stablePrefsName(key: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(key.toByteArray(Charsets.UTF_8))
+        return ENGINE_PREFS_PREFIX + "dir_" +
+            digest.joinToString("") { "%02x".format(it) }.take(24)
+    }
+
+    fun readEngineForGame(context: Context, game: ResourceStore.Game): EngineSettings {
+        val stableName = stablePrefsName(exeChoiceKey(game))
+        val stable = context.getSharedPreferences(stableName, Context.MODE_PRIVATE)
+        return if (stable.contains("yuris_json") || stable.contains("runtime")) {
+            readEnginePrefs(context, stableName)
+        } else {
+            readEngine(context, game.id)
+        }
+    }
+
+    fun writeEngineForGame(context: Context, game: ResourceStore.Game, settings: EngineSettings) {
+        writeEngine(context, game.id, settings)
+        writeEnginePrefs(context, stablePrefsName(exeChoiceKey(game)), settings)
+        // 运行时 Activity 只拿到游戏目录路径，再按路径存一份供它读取。
+        val dirPath = SaveSync.gameDir(context, game)?.absolutePath
+        if (dirPath != null) {
+            writeEnginePrefs(context, stablePrefsName(dirPath), settings)
+        }
+    }
+
+    /** 运行时按游戏目录路径读引擎设置（没有稳定存档时回退按 id）。 */
+    fun readEngineForDir(context: Context, gameId: String, dirPath: String?): EngineSettings {
+        if (dirPath != null) {
+            val stableName = stablePrefsName(dirPath)
+            val stable = context.getSharedPreferences(stableName, Context.MODE_PRIVATE)
+            if (stable.contains("yuris_json") || stable.contains("runtime")) {
+                return readEnginePrefs(context, stableName)
+            }
+        }
+        return readEngine(context, gameId)
+    }
 
     /** YU-RIS 设置 → JSON（同时用作 per-game 引擎设置里的 YU-RIS 段）。 */
     fun yurisToJson(y: YuRisSettings): String = JSONObject().apply {

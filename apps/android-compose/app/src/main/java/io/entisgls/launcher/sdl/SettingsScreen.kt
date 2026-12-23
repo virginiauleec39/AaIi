@@ -242,13 +242,13 @@ fun EngineSettingsScreen(
 ) {
     val context = LocalContext.current
     val palette = Egls.palette
-    var engine by remember(game.id) { mutableStateOf(EglsPrefs.readEngine(context, game.id)) }
+    var engine by remember(game.id) { mutableStateOf(EglsPrefs.readEngineForGame(context, game)) }
     fun update(next: EngineSettings) {
         // 引擎设置页不编辑启动 EXE，写回时保留最新保存的选择，
         // 不要用打开页面时的旧状态把详情页选的汉化 EXE 覆盖掉。
         val merged = next.copy(exe = EglsPrefs.manualExe(context, game))
         engine = merged
-        EglsPrefs.writeEngine(context, game.id, merged)
+        EglsPrefs.writeEngineForGame(context, game, merged)
     }
 
     Column(
