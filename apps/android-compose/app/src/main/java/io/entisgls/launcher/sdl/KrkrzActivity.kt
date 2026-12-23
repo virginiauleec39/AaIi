@@ -8,20 +8,27 @@ import android.widget.TextView
 import java.io.File
 
 /**
- * 自研 Kirikiri Z（krkrz）引擎入口（第一阶段）。
- *
- * 目前完成：XP3 封包索引解析、入口脚本定位、文件清单展示。
- * TJS2 虚拟机与渲染正在内核侧自研（native/kernel/krkrz/），
- * 完成后这里会直接进入游戏画面。
+ * Kirikiri Z（krkrz）入口：引擎用现成开源运行时（Kirikiroid2），
+ * AaIi 负责识别、XP3 解析与汉化功能。装了 Kirikiroid2 时直接拉起，
+ * 没装时展示封包信息并给出下载入口。
  */
 class KrkrzActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 现成开源运行时：优先拉起已安装的 Kirikiroid2。
+        for (pkg in listOf("org.tvp.kirikiri2", "org.yuri.kirikiroid2")) {
+            val launch = packageManager.getLaunchIntentForPackage(pkg)
+            if (launch != null) {
+                startActivity(launch)
+                finish()
+                return
+            }
+        }
         val dir = intent?.getStringExtra("krkrz_dir")?.let { File(it) }
         val title = intent?.getStringExtra("game_title").orEmpty()
         val text = StringBuilder()
-        text.appendLine("Kirikiri Z（krkrz）自研引擎 · 第一阶段")
+        text.appendLine("Kirikiri Z（krkrz）· 开源运行时")
         if (title.isNotEmpty()) text.appendLine(title)
         text.appendLine()
         if (dir == null || !dir.isDirectory) {
@@ -47,7 +54,7 @@ class KrkrzActivity : Activity() {
             }
             if (looseStartup) text.appendLine("散盘入口：startup.tjs")
             text.appendLine()
-            text.appendLine("XP3 解析完成。TJS2 虚拟机与渲染正在自研中，下一阶段进入游戏画面。")
+            text.appendLine("XP3 解析完成。安装 Kirikiroid2 后可直接启动；AaIi 的 AI 汉化在设置里配置。")
         }
         val view = TextView(this).apply {
             setTextColor(Color.WHITE)
