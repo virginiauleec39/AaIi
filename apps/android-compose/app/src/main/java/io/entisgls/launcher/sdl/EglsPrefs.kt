@@ -246,8 +246,37 @@ object EglsPrefs {
             .putString("systemnnn_json", systemNnnToJson(settings.systemnnn))
             .putString("bgi_json", bgiToJson(settings.bgi))
             .putString("cmvs_json", cmvsToJson(settings.cmvs))
-            .apply()
+            // 同步落盘：apply() 是异步的，选完启动 EXE 立刻杀掉 App 会丢选择。
+            .commit()
     }
+
+    /**
+     * 启动 EXE 选择的第二份存档：按游戏目录（SAF 树 URI / 本地路径）存，
+     * 不按游戏条目 id。条目 id 是导入时随机生成的，卸载重装、移出再重新
+     * 导入都会换 id，只按 id 存的选择就会「消失」，变回自动/原版 EXE。
+     */
+    private const val EXE_CHOICE_PREFS = "egls_exe_choices"
+
+    /** 游戏目录的稳定键：SAF 用树 URI，本地目录用绝对路径。 */
+    fun exeChoiceKey(game: ResourceStore.Game): String =
+        game.tree?.toString() ?: game.directory.absolutePath
+
+    fun readExeChoice(context: Context, game: ResourceStore.Game): String =
+        context.getSharedPreferences(EXE_CHOICE_PREFS, Context.MODE_PRIVATE)
+            .getString(exeChoiceKey(game), "") ?: ""
+
+    fun writeExeChoice(context: Context, game: ResourceStore.Game, exe: String) {
+        context.getSharedPreferences(EXE_CHOICE_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(exeChoiceKey(game), exe)
+            .commit()
+    }
+
+    /**
+     * 该游戏手动选的启动 EXE：先看按条目 id 存的引擎设置，没有再看按目录
+     * 存的第二份；都没有返回空串（自动，启动时识别汉化 EXE）。
+     */
+    fun manualExe(context: Context, game: ResourceStore.Game): String =
+        readEngine(context, game.id).exe.ifBlank { readExeChoice(context, game) }
 
     /** YU-RIS 设置 → JSON（同时用作 per-game 引擎设置里的 YU-RIS 段）。 */
     fun yurisToJson(y: YuRisSettings): String = JSONObject().apply {

@@ -102,6 +102,10 @@ private fun EglsRoot() {
     var showPermissionDialog by remember { mutableStateOf(false) }
     var showLogDialog by remember { mutableStateOf(false) }
     var showDisclaimerDialog by remember { mutableStateOf(false) }
+    // 启动页（打开 App 时的品牌页，淡入后自动进入；点一下跳过）。
+    var splashDone by remember { mutableStateOf(false) }
+    // 关于界面（首页右上角 ⓘ 进入）。
+    var showAbout by remember { mutableStateOf(false) }
     // Window position / size of the overlay container, used to place the menu.
     var rootOrigin by remember { mutableStateOf(androidx.compose.ui.unit.IntOffset.Zero) }
     var rootSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
@@ -118,6 +122,7 @@ private fun EglsRoot() {
     androidx.activity.compose.BackHandler(enabled = menuGame != null) { menuGame = null }
     androidx.activity.compose.BackHandler(enabled = engineGameId != null) { engineGameId = null }
     androidx.activity.compose.BackHandler(enabled = engineGameId == null && detailId != null) { detailId = null }
+    androidx.activity.compose.BackHandler(enabled = showAbout) { showAbout = false }
 
     // Attach the importer listener on resume (also refreshes readiness after
     // returning from a game) and detach it on pause.
@@ -184,6 +189,14 @@ private fun EglsRoot() {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
+                    showAbout -> AboutScreen(
+                        backdrop = backdrop,
+                        updateStatus = controller.updateStatus,
+                        onCheckUpdate = { controller.checkUpdates(manual = true) },
+                        onOpenDisclaimer = { showDisclaimerDialog = true },
+                        onOpenGroup = { openGroup(context) },
+                        onBack = { showAbout = false },
+                    )
                     // Per-game engine settings (from the long-press menu).
                     engineGame != null -> EngineSettingsScreen(
                         game = engineGame,
@@ -206,6 +219,7 @@ private fun EglsRoot() {
                             menuAnchor = anchor
                             menuGame = game
                         },
+                        onOpenAbout = { showAbout = true },
                     )
                     else -> SettingsScreen(
                         controller = controller,
@@ -316,6 +330,9 @@ private fun EglsRoot() {
         }
         removeGame?.let { game ->
             RemoveGameDialog(controller = controller, game = game, backdrop = backdrop, onDismiss = { removeGame = null })
+        }
+        if (!splashDone) {
+            SplashScreen(backdrop = backdrop, onDone = { splashDone = true })
         }
         controller.updateInfo?.let { info ->
             UpdateDialog(info = info, backdrop = backdrop, onDismiss = { controller.dismissUpdate() })

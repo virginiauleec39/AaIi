@@ -56,6 +56,8 @@ fun HomeScreen(
     onOpen: (String) -> Unit,
     // 长按：把按压点在窗口里的坐标一起交出去，菜单就贴着手指弹出。
     onLongPress: (ResourceStore.Game, IntOffset) -> Unit,
+    // 右上角 ⓘ：关于界面（检查更新 / 免责声明 / 用户群组）。
+    onOpenAbout: () -> Unit = {},
 ) {
     val palette = Egls.palette
     Column(
@@ -69,6 +71,20 @@ fun HomeScreen(
         // ---- Title -----------------------------------------------------------
         Row(verticalAlignment = Alignment.CenterVertically) {
             Txt("AaIi", Modifier.weight(1f), size = 30.sp, weight = FontWeight.Black)
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onOpenAbout,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Glyph(EglsGlyph.INFO, palette.dim, side = 22.dp)
+            }
+            Spacer(Modifier.size(8.dp))
             StatusPill(
                 when (controller.check) {
                     EglsController.Check.READY -> "就绪"

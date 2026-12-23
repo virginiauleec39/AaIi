@@ -382,7 +382,7 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
                 }
                 // 汉化启动文件（euphoria_sc.exe / SaDisticBlooD_chs.exe 这类）：
                 // 没手动选启动 EXE 时启动会自动优先加载它，先在这里告诉用户。
-                val manualExe = EglsPrefs.readEngine(app, target.id).exe
+                val manualExe = EglsPrefs.manualExe(app, target)
                 val chineseExe = if (problem == null && manualExe.isBlank()) {
                     ChinesePatchExe.detect(names)
                 } else {
@@ -546,9 +546,14 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
             // 这类与原版 EXE 放在同一目录的汉化 EXE），所有运行时都传同一个
             // game_exe：EGLS 读它内嵌的启动配置，AliceSoft 找同名 .ain，
             // YU-RIS / BGI 按它把文本编码切到 GBK/Big5。手动选过则以手动为准。
-            val chosenExe = EglsPrefs.readEngine(app, target.id).exe
-                .takeIf { it.isNotBlank() && !it.contains('/') && names.any { name -> name == it } }
-                ?: ChinesePatchExe.detect(names).orEmpty()
+            // 手动选择按大小写不敏感匹配目录里的真实文件名（存的是
+            // euphoria_sc.exe、目录里是 Euphoria_SC.EXE 也要认）；手动选的
+            // 文件不存在时回退到自动识别的汉化 EXE，而不是原版 EXE。
+            val manualExe = EglsPrefs.manualExe(app, target)
+            val chosenExe = names.firstOrNull { name ->
+                !name.contains('/') && manualExe.isNotBlank() &&
+                    name.equals(manualExe, ignoreCase = true)
+            } ?: ChinesePatchExe.detect(names).orEmpty()
             if (runtime == EglsPrefs.RUNTIME_EGLS) {
                 // Re-validate the stored PSB override before handing over to SDL.
                 PsbKeySettings.read(app, target.id)
