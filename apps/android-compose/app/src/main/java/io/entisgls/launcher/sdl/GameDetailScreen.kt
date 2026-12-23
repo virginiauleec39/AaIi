@@ -66,8 +66,18 @@ fun GameDetailScreen(
     LaunchedEffect(game.id) {
         exes = withContext(Dispatchers.IO) { controller.exeCandidates(game) }
     }
-    var engine by remember(game.id) { mutableStateOf(EglsPrefs.readEngine(context, game.id)) }
-    val choseManually = engine.exe.isNotEmpty() && engine.exe in exes
+    var engine by remember(game.id) {
+        // 手动选的启动 EXE 可能只存在按目录存的第二份里（重装/重新导入后），
+        // 打开详情页时先把它找回來显示，不要一进来就显示「自动」。
+        val stored = EglsPrefs.readEngine(context, game.id)
+        mutableStateOf(
+            if (stored.exe.isBlank()) stored.copy(exe = EglsPrefs.readExeChoice(context, game))
+            else stored
+        )
+    }
+    // 已保存的选择立刻认，不等目录列表读完；否则列表没读完时点一下会把
+    // 选择从「自动」开始切，等于把上次选的汉化 EXE 冲掉。
+    val choseManually = engine.exe.isNotEmpty()
 
     Column(
         Modifier
@@ -152,13 +162,16 @@ fun GameDetailScreen(
                     else -> "自动"
                 },
                 onClick = {
+                    // 目录列表还没读完时不响应，避免把已保存的选择冲掉。
+                    if (exes.isEmpty()) return@GlassLinkRow
                     val options = listOf("") + exes
-                    if (options.size <= 1) return@GlassLinkRow
-                    val current = if (choseManually) engine.exe else ""
-                    val next = options[(options.indexOf(current).coerceAtLeast(0) + 1) % options.size]
+                    val current = engine.exe.takeIf { it in options } ?: ""
+                    val next = options[(options.indexOf(current) + 1) % options.size]
                     val updated = engine.copy(exe = next)
                     engine = updated
+                    // 两份都存：按条目 id 的引擎设置 + 按游戏目录的稳定存档。
                     EglsPrefs.writeEngine(context, game.id, updated)
+                    EglsPrefs.writeExeChoice(context, game, next)
                 },
                 backdrop = backdrop,
                 glyph = EglsGlyph.PLAY,
