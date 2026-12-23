@@ -1,0 +1,96 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
+
+      - name: Prepare signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/aaii-signing"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/aaii-signing/release.keystore"
+            {
+              echo "AAII_KEYSTORE=$RUNNER_TEMP/aaii-signing/release.keystore"
+              echo "AAII_KEY_ALIAS=${ANDROID_KEY_ALIAS:-androiddebugkey}"
+              echo "AAII_STORE_PASSWORD=${ANDROID_STORE_PASSWORD:-android}"
+              echo "AAII_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-${ANDROID_STORE_PASSWORD:-android}}"
+            } >> "$GITHUB_ENV"
+          else
+            # 未配置持久签名 Secret 时生成临时签名，保证 CI 能出包；
+            # 正式发布请配置 ANDROID_KEYSTORE_BASE64 等 Secret 以保持签名一致。
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/aaii-signing/release.keystore" \
+              -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=AaIi CI, O=AaIi, C=CN"
+            {
+              echo "AAII_KEYSTORE=$RUNNER_TEMP/aaii-signing/release.keystore"
+              echo "AAII_KEY_ALIAS=androiddebugkey"
+              echo "AAII_STORE_PASSWORD=android"
+              echo "AAII_KEY_PASSWORD=android"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Build release APK
+        working-directory: apps/android-compose
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Package APK
+        id: package
+        run: |
+          VERSION=$(python3 -c "import json; print(json.load(open('update.json', encoding='utf-8'))['version'])")
+          APK=$(find apps/android-compose/app/build/outputs/apk/release -name '*.apk' | head -n 1)
+          test -n "$APK"
+          mkdir -p dist
+          cp "$APK" "dist/AaIi-$VERSION.apk"
+          (cd dist && sha256sum "AaIi-$VERSION.apk" > "AaIi-$VERSION.apk.sha256")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          ls -lh dist
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AaIi-${{ steps.package.outputs.version }}
+          path: dist/*
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.package.outputs.version }}
+          name: AaIi ${{ steps.package.outputs.version }}
+          files: dist/*
+          generate_release_notes: true
