@@ -1,4 +1,5 @@
 #include "launcher/game_config.h"
+#include "kernel/aaii_kernel.h"
 #include "launcher/archive_launch_fallback.h"
 #include "io/game_files.h"
 
@@ -819,7 +820,8 @@ GameLaunchConfig NormalizeGameConfig(const fs::path& gameDir, const std::string&
     return result;
 }
 
-GameLaunchConfig DiscoverGame(const fs::path& gameDir, const fs::path& explicitConfig) {
+GameLaunchConfig DiscoverGame(const fs::path& gameDir, const fs::path& explicitConfig,
+                              const std::vector<std::string>& patchArchives) {
     const auto root = Root(gameDir);
     auto fromExecutable = [&](const fs::path& path, const std::vector<ExecutableConfig>& resources) {
         if (resources.empty()) throw ConfigError("Executable has no RCDATA/IDR_COTOMI launch configuration: " + path.u8string());
@@ -844,7 +846,52 @@ GameLaunchConfig DiscoverGame(const fs::path& gameDir, const fs::path& explicitC
         const auto bytes = ReadFile(path, maxXml);
         return NormalizeGameConfig(root, std::string(bytes.begin(), bytes.end()), path.filename().u8string());
     };
-    if (!explicitConfig.empty()) return read(explicitConfig.is_absolute() ? explicitConfig : root / explicitConfig);
+    // 把汉化补丁包注入为最高优先级 archive（插到 <script> 开标签之后，
+    // 排在原版 archive 前面，汉化资源先命中）。
+    auto injectPatch = [&](GameLaunchConfig result, const std::vector<std::string>& packs) {
+        std::string elements;
+        for (const std::string& pack : packs) {
+            if (pack.empty() || pack.find('/') != std::string::npos) continue;
+            elements += "<archive path=\"" + pack + "\"/>";
+            result.warnings.push_back("Chinese patch archive injected: " + pack);
+        }
+        if (!elements.empty()) {
+            const auto open = result.normalizedXml.find("<script");
+            const auto close = open == std::string::npos
+                ? std::string::npos : result.normalizedXml.find('>', open);
+            if (close != std::string::npos)
+                result.normalizedXml.insert(close + 1, elements);
+        }
+        return result;
+    };
+    if (!explicitConfig.empty()) {
+        const fs::path explicitPath = explicitConfig.is_absolute() ? explicitConfig : root / explicitConfig;
+        try {
+            return injectPatch(read(explicitPath), patchArchives);
+        } catch (const ConfigError&) {
+            // 汉化小加载器 EXE（euphoria_sc.exe 只有几 KB）没有 IDR_COTOMI，
+            // 直接读会报文件加载失败。识别为汉化 EXE 时改读原版 EXE 的
+            // 配置，并把同名 .pack/.noa 配套补丁注入进去。
+            const std::string filename = explicitPath.filename().u8string();
+            if (!aaii::kernel::IsChinesePatchExe(filename)) throw;
+            std::vector<std::string> names;
+            for (const auto& entry : io::List(root)) names.push_back(entry.name);
+            const std::string original = aaii::kernel::OriginalExe(names, filename);
+            if (original.empty()) throw;
+            std::vector<std::string> packs = patchArchives;
+            for (const std::string& companion : aaii::kernel::PatchCompanions(names, filename)) {
+                const std::string lower = Lower(companion);
+                if (lower.size() >= 5 && (lower.compare(lower.size() - 5, 5, ".pack") == 0 ||
+                                          lower.compare(lower.size() - 4, 4, ".noa") == 0) &&
+                    std::find(packs.begin(), packs.end(), companion) == packs.end())
+                    packs.push_back(companion);
+            }
+            auto result = injectPatch(read(root / fs::u8path(original)), packs);
+            result.warnings.push_back("Chinese patch loader " + filename +
+                                      ": using original config " + original);
+            return result;
+        }
+    }
     for (const char* name : {"entis-launcher.xml", "cotopha.xml"}) {
         const auto candidate = root / name;
         if (io::Stat(candidate).kind != io::FileInfo::Kind::Missing) return read(candidate);

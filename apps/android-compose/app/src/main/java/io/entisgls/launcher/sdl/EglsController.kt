@@ -554,13 +554,27 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
                 !name.contains('/') && manualExe.isNotBlank() &&
                     name.equals(manualExe, ignoreCase = true)
             } ?: ChinesePatchExe.detect(names).orEmpty()
+            // 汉化配套补丁文件（euphoria_sc.pack / .dll 这类）：汉化 EXE
+            // 只是小加载器时，真正的汉化数据在这里，一并传给运行时。
+            val patchCompanions = if (chosenExe.isNotEmpty()) {
+                ChinesePatchExe.companions(names, chosenExe)
+            } else {
+                emptyList()
+            }
+            val patchOriginal = if (chosenExe.isNotEmpty()) {
+                ChinesePatchExe.originalExe(names, chosenExe).orEmpty()
+            } else {
+                ""
+            }
             if (runtime == EglsPrefs.RUNTIME_EGLS) {
                 // Re-validate the stored PSB override before handing over to SDL.
                 PsbKeySettings.read(app, target.id)
                 app.startActivity(Intent(app, GameActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra("game_id", target.id)
-                    .putExtra("game_exe", chosenExe))
+                    .putExtra("game_exe", chosenExe)
+                    .putExtra("game_patch", patchCompanions.joinToString(","))
+                    .putExtra("game_patch_original", patchOriginal))
                 return true
             }
             // 原生运行时（AliceSoft / YU-RIS / SystemNNN）只认 POSIX 路径：本地目录直接用；

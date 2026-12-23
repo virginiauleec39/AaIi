@@ -180,6 +180,7 @@ static int RunApplication(int argc, char** argv) {
     bool explicitGameDirectory = false, explicitLocalDirectory = false;
     bool inspectOnly = false;
     std::string explicitConfig;
+    std::vector<std::string> patchArchives;
     std::optional<uint32_t> commandLineKey;
     std::optional<std::string> saveKey;
     std::string registryFile;          // --registry-file: per-game Windows registry store
@@ -222,6 +223,9 @@ static int RunApplication(int argc, char** argv) {
             if (engineSettings.fpsLimit > 240) engineSettings.fpsLimit = 240;
         } else if (i + 1 < argc && argument == "--log-overlay") { engineSettings.logOverlay = std::atoi(argv[++i]) != 0; }
         else if (i + 1 < argc && argument == "--config") explicitConfig = argv[++i];
+        // 汉化配套补丁包（euphoria_sc.pack 等），可重复传入；注入为最高
+        // 优先级 archive，汉化资源覆盖原版。
+        else if (i + 1 < argc && argument == "--patch-archive") patchArchives.emplace_back(argv[++i]);
         else if (argument == "--self-test" || argument == "--window-probe" ||
             argument == "--emote-probe" || argument == "--image-export-probe" ||
             argument == "--opening-probe") {
@@ -281,7 +285,7 @@ static int RunApplication(int argc, char** argv) {
     struct GameFilesSession { ~GameFilesSession() { entis::io::SetBackend({}, {}); } } gameFilesSession;
     const bool knownStudySteady = study::launcher::IsKnownStudySteady(paths.gameRoot);
     entis::launcher::GameLaunchConfig game;
-    try { game = entis::launcher::DiscoverGame(paths.gameRoot, explicitConfig); }
+    try { game = entis::launcher::DiscoverGame(paths.gameRoot, explicitConfig, patchArchives); }
     catch (const entis::launcher::ConfigError&) {
         // NOA-only imports made by old APKs have no Windows executable/config.
         // Never replace a user's invalid XML or explicit selection with a template.
