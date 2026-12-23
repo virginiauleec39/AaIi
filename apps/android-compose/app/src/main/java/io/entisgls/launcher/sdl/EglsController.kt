@@ -549,23 +549,12 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
             // 手动选择按大小写不敏感匹配目录里的真实文件名（存的是
             // euphoria_sc.exe、目录里是 Euphoria_SC.EXE 也要认）；手动选的
             // 文件不存在时回退到自动识别的汉化 EXE，而不是原版 EXE。
-            val manualExe = EglsPrefs.manualExe(app, target)
-            val chosenExe = names.firstOrNull { name ->
-                !name.contains('/') && manualExe.isNotBlank() &&
-                    name.equals(manualExe, ignoreCase = true)
-            } ?: ChinesePatchExe.detect(names).orEmpty()
-            // 汉化配套补丁文件（euphoria_sc.pack / .dll 这类）：汉化 EXE
-            // 只是小加载器时，真正的汉化数据在这里，一并传给运行时。
-            val patchCompanions = if (chosenExe.isNotEmpty()) {
-                ChinesePatchExe.companions(names, chosenExe)
-            } else {
-                emptyList()
-            }
-            val patchOriginal = if (chosenExe.isNotEmpty()) {
-                ChinesePatchExe.originalExe(names, chosenExe).orEmpty()
-            } else {
-                ""
-            }
+            // 汉化加载统一走 PatchLoader（1.0.3 重写）：一次算出启动 EXE、
+            // 原版 EXE、配套补丁、编码提示，各运行时只执行 Plan。
+            val plan = PatchLoader.resolve(names, EglsPrefs.manualExe(app, target))
+            val chosenExe = plan.exe
+            val patchCompanions = plan.companions
+            val patchOriginal = plan.originalExe
             if (runtime == EglsPrefs.RUNTIME_EGLS) {
                 // Re-validate the stored PSB override before handing over to SDL.
                 PsbKeySettings.read(app, target.id)
