@@ -104,10 +104,32 @@ public final class GameActivity extends SDLActivity {
             // 启动页「启动 EXE」选了某个 .exe（例如从 a.exe 切到 b.exe）时，
             // 直接读取这个 EXE 内嵌的 IDR_COTOMI 启动配置；不选则由原生自动识别。
             String gameExe = getIntent().getStringExtra("game_exe");
-            if (gameExe != null && !gameExe.isEmpty() && !gameExe.contains("/")
-                    && !gameExe.contains("\\") && !gameExe.contains("..")) {
+            // 汉化配套补丁（euphoria_sc.pack / .dll）：汉化 EXE 只是小加载器、
+            // 没有内嵌启动配置时，直接读它会报「文件加载失败」。这种情况改读
+            // 原版 EXE 的配置，再用 --patch-archive 把汉化包注入为最高优先级
+            // 资源，汉化覆盖原版，而不是上赶着启动原版。
+            String patch = getIntent().getStringExtra("game_patch");
+            String patchOriginal = getIntent().getStringExtra("game_patch_original");
+            boolean hasPatchPack = patch != null && (patch.contains(".pack") || patch.contains(".noa"));
+            String configExe = gameExe;
+            if (hasPatchPack && patchOriginal != null && !patchOriginal.isEmpty()) {
+                configExe = patchOriginal;
+            }
+            if (configExe != null && !configExe.isEmpty() && !configExe.contains("/")
+                    && !configExe.contains("\\") && !configExe.contains("..")) {
                 arguments.add("--config");
-                arguments.add(new File(game.directory, gameExe).getAbsolutePath());
+                arguments.add(new File(game.directory, configExe).getAbsolutePath());
+            }
+            if (patch != null) {
+                for (String companion : patch.split(",")) {
+                    String name = companion.trim();
+                    String lower = name.toLowerCase(java.util.Locale.ROOT);
+                    if ((lower.endsWith(".pack") || lower.endsWith(".noa"))
+                            && !name.contains("/") && !name.contains("..")) {
+                        arguments.add("--patch-archive");
+                        arguments.add(name);
+                    }
+                }
             }
             // --- EGLS: engine settings from the settings page -----------------
             // Renderer, HUD, frame limiter and log overlay are owned by the

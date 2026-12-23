@@ -100,6 +100,32 @@ object ChinesePatchExe {
     fun isChinesePatchExe(name: String): Boolean = analyze(name) != null
 
     /**
+     * 汉化 EXE 的配套补丁文件：与汉化 EXE 同主名的 .pack / .dll / .noa /
+     * .ain（如 euphoria_sc.exe + euphoria_sc.pack + euphoria_sc.dll）。
+     * 这类汉化 EXE 本身只是个小加载器，真正的汉化数据在配套文件里；
+     * 只把加载器 EXE 当启动配置读会报「文件加载失败」，然后就只能
+     * 启动原版。识别出配套文件后，启动时按补丁方式加载。
+     */
+    fun companions(names: Collection<String>, patchExe: String): List<String> {
+        val stem = patchExe.lowercase(Locale.ROOT).removeSuffix(".exe")
+        return names.filter { name ->
+            if (name.contains('/')) return@filter false
+            val lower = name.lowercase(Locale.ROOT)
+            val dot = lower.lastIndexOf('.')
+            dot > 0 && lower.substring(0, dot) == stem &&
+                lower.substring(dot) in setOf(".pack", ".dll", ".noa", ".ain")
+        }.sorted()
+    }
+
+    /** 汉化 EXE 对应的原版 EXE（euphoria_sc.exe -> euphoria.exe），找不到返回 null。 */
+    fun originalExe(names: Collection<String>, patchExe: String): String? {
+        val base = analyze(patchExe)?.base?.takeIf { it.isNotEmpty() } ?: return null
+        return names.firstOrNull { name ->
+            !name.contains('/') && stemOf(name)?.let { normalize(it) } == normalize(base)
+        }
+    }
+
+    /**
      * 汉化 EXE 对应的脚本文本编码提示：简体/通用为 `gbk`，繁体为 `big5`，
      * 不是汉化 EXE 返回 null。给 YU-RIS / BGI 这类不读 EXE、只认编码设置
      * 的运行时用：识别到汉化 EXE 且用户编码是 auto 时，按这个编码加载。

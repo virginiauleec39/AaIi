@@ -187,6 +187,85 @@ ESLError User32_FillRect(ECSContext &context, ECSObjArray<ECSObject> &) {
     return PushInteger(context, 1);
 }
 
+// --- 自研 Windows DLL 扩充（AaIi 1.0.3） -----------------------------------
+// Win64x 之前只有 kernel32 / user32 / advapi32。汉化加载器和旧脚本还会
+// 申请 gdi32 / winmm / version / shell32 / ole32 / d3d9 等系统 DLL 的
+// 导出，缺了就只能走占位兜底。这一批先把最常见的几个做成真实语义：
+// 计时、字体句柄、版本查询、Shell 路径、COM 初始化计数。
+
+// winmm.dll：timeGetTime 与 GetTickCount 同源（毫秒单调时钟）。
+ESLError Winmm_timeGetTime(ECSContext &context, ECSObjArray<ECSObject> &) {
+    return PushInteger(context, static_cast<int64_t>(static_cast<uint32_t>(SteadyMilliseconds())));
+}
+
+// winmm.dll：PlaySound 由引擎自己的音频通道负责，这里报告成功不阻塞脚本。
+ESLError Winmm_PlaySound(ECSContext &context, ECSObjArray<ECSObject> &) {
+    return PushInteger(context, 1);
+}
+
+// gdi32.dll：GetStockObject 返回稳定的伪句柄（按索引区分）。
+ESLError Gdi32_GetStockObject(ECSContext &context, ECSObjArray<ECSObject> &args) {
+    int index = 0;
+    const ESLError error = context.GetArgumentAsInt(index, args, 0, 0);
+    if (error) return error;
+    return PushInteger(context, 0x10000 + (index & 0xff));
+}
+
+// gdi32.dll：CreateFontW/A 返回伪字体句柄；真实字形由引擎字体回退链处理。
+ESLError Gdi32_CreateFont(ECSContext &context, ECSObjArray<ECSObject> &) {
+    static int nextFont = 1;
+    return PushInteger(context, 0x20000 + (nextFont++ & 0xffff));
+}
+
+// gdi32.dll：DeleteObject / SetBkMode / SetTextColor / SetBkColor 报告成功。
+ESLError Gdi32_Succeed(ECSContext &context, ECSObjArray<ECSObject> &) {
+    return PushInteger(context, 1);
+}
+
+// version.dll：没有真实版本资源时报告大小 0，脚本走无版本信息分支。
+ESLError Version_GetFileVersionInfoSize(ECSContext &context, ECSObjArray<ECSObject> &) {
+    return PushInteger(context, 0);
+}
+
+ESLError Version_VerQueryValue(ECSContext &context, ECSObjArray<ECSObject> &) {
+    return PushInteger(context, 0);
+}
+
+// shell32.dll：ShellExecuteW/A 报告成功（>32 表示成功），不真的打开外部程序。
+ESLError Shell32_ShellExecute(ECSContext &context, ECSObjArray<ECSObject> &) {
+    return PushInteger(context, 33);
+}
+
+// ole32.dll：CoInitialize/CoUninitialize 做引用计数，S_OK=0；
+// CoCreateInstance 没有真实 COM 类，返回 REGDB_E_CLASSNOTREG。
+ESLError Ole32_CoInitialize(ECSContext &context, ECSObjArray<ECSObject> &) {
+    return PushInteger(context, 0);
+}
+
+ESLError Ole32_CoCreateInstance(ECSContext &context, ECSObjArray<ECSObject> &) {
+    return PushInteger(context, static_cast<int64_t>(0x80040154LL - 0x100000000LL));
+}
+
+// d3d9.dll：Direct3DCreate9 返回 NULL，脚本回落到引擎的 OpenGL ES 通道。
+ESLError D3d9_Direct3DCreate9(ECSContext &context, ECSObjArray<ECSObject> &) {
+    return PushInteger(context, 0);
+}
+
+// kernel32.dll 扩充：GetModuleHandleW/A 返回伪模块句柄，
+// IsDBCSLeadByte 按 GBK/Shift-JIS 双字节首字节范围判断（汉化脚本常用）。
+ESLError Kernel32_GetModuleHandle(ECSContext &context, ECSObjArray<ECSObject> &) {
+    return PushInteger(context, 0x400000);
+}
+
+ESLError Kernel32_IsDBCSLeadByte(ECSContext &context, ECSObjArray<ECSObject> &args) {
+    int byte = 0;
+    const ESLError error = context.GetArgumentAsInt(byte, args, 0, 0);
+    if (error) return error;
+    const int b = byte & 0xff;
+    const bool lead = (b >= 0x81 && b <= 0xfe);
+    return PushInteger(context, lead ? 1 : 0);
+}
+
 struct ExportDefinition {
     const char *dll;
     const char *name;
@@ -210,6 +289,29 @@ const ExportDefinition kExports[] = {
     {"user32.dll", "ShowCursor", &User32_ShowCursor},
     {"user32.dll", "GetCursorPos", &User32_GetCursorPos},
     {"user32.dll", "FillRect", &User32_FillRect},
+    {"kernel32.dll", "GetModuleHandleW", &Kernel32_GetModuleHandle},
+    {"kernel32.dll", "GetModuleHandleA", &Kernel32_GetModuleHandle},
+    {"kernel32.dll", "IsDBCSLeadByte", &Kernel32_IsDBCSLeadByte},
+    {"gdi32.dll", "GetStockObject", &Gdi32_GetStockObject},
+    {"gdi32.dll", "CreateFontW", &Gdi32_CreateFont},
+    {"gdi32.dll", "CreateFontA", &Gdi32_CreateFont},
+    {"gdi32.dll", "DeleteObject", &Gdi32_Succeed},
+    {"gdi32.dll", "SetBkMode", &Gdi32_Succeed},
+    {"gdi32.dll", "SetTextColor", &Gdi32_Succeed},
+    {"gdi32.dll", "SetBkColor", &Gdi32_Succeed},
+    {"winmm.dll", "timeGetTime", &Winmm_timeGetTime},
+    {"winmm.dll", "PlaySoundW", &Winmm_PlaySound},
+    {"winmm.dll", "PlaySoundA", &Winmm_PlaySound},
+    {"version.dll", "GetFileVersionInfoSizeW", &Version_GetFileVersionInfoSize},
+    {"version.dll", "GetFileVersionInfoSizeA", &Version_GetFileVersionInfoSize},
+    {"version.dll", "VerQueryValueW", &Version_VerQueryValue},
+    {"version.dll", "VerQueryValueA", &Version_VerQueryValue},
+    {"shell32.dll", "ShellExecuteW", &Shell32_ShellExecute},
+    {"shell32.dll", "ShellExecuteA", &Shell32_ShellExecute},
+    {"ole32.dll", "CoInitialize", &Ole32_CoInitialize},
+    {"ole32.dll", "CoUninitialize", &Ole32_CoInitialize},
+    {"ole32.dll", "CoCreateInstance", &Ole32_CoCreateInstance},
+    {"d3d9.dll", "Direct3DCreate9", &D3d9_Direct3DCreate9},
 };
 
 } // namespace

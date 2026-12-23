@@ -53,8 +53,13 @@ public:
 // Cotopha .csx applications; other VM formats are reported as unsupported.
 // Safe before SDK/SDL initialization; uses the SDK's standalone ERISAN decoder
 // and a bounded XML subset, without starting the VM or graphics.
+// patchArchives: 汉化配套补丁包（如 euphoria_sc.pack），注入为最高优先级
+// archive，让汉化资源覆盖原版；空表示无补丁。explicitConfig 是汉化小
+// 加载器 EXE（无 IDR_COTOMI）时，自动改读同目录原版 EXE 的配置并注入
+// 同名配套补丁，不再报「文件加载失败」后只能启动原版。
 GameLaunchConfig DiscoverGame(const std::filesystem::path& gameDir,
-                              const std::filesystem::path& explicitConfig = {});
+                              const std::filesystem::path& explicitConfig = {},
+                              const std::vector<std::string>& patchArchives = {});
 
 // Also used for a positively identified compatibility profile's configuration.
 // No automatic profile selection occurs in this function.
