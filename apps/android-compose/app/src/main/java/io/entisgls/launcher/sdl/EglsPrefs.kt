@@ -151,7 +151,7 @@ object EglsPrefs {
     val FPS_OPTIONS = intArrayOf(30, 45, 60, 90, 120)
 
     /** Version string shared by the launcher UI. Mirrors `versionName`. */
-    const val VERSION = "1.0.3"
+    const val VERSION = "1.0.4"
 
     /** 用户群组（Telegram）。 */
     const val GROUP_URL = "https://t.me/aaiigame"
@@ -174,10 +174,11 @@ object EglsPrefs {
     const val RUNTIME_SYSNNN = "systemnnn"
     const val RUNTIME_BGI = "bgi"
     const val RUNTIME_CMVS = "cmvs"
+    const val RUNTIME_KRKZ = "krkrz"
 
     val RUNTIME_ORDER = listOf(
         RUNTIME_AUTO, RUNTIME_EGLS, RUNTIME_ALICE, RUNTIME_YURIS, RUNTIME_SYSNNN,
-        RUNTIME_BGI, RUNTIME_CMVS,
+        RUNTIME_BGI, RUNTIME_CMVS, RUNTIME_KRKZ,
     )
 
     val BACKEND_OPTIONS = listOf("wgpu", "soft")

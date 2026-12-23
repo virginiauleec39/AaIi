@@ -78,6 +78,15 @@
             android:screenOrientation="sensorLandscape"
             android:configChanges="density|fontScale|layoutDirection|locale|grammaticalGender|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
 
+        <!-- Kirikiri Z runtime (krkrz, self-developed): XP3 parser + TJS2 VM in progress. -->
+        <activity
+            android:name="io.entisgls.launcher.sdl.KrkrzActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="density|fontScale|layoutDirection|locale|grammaticalGender|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
         <!-- SystemNNN-Emberfall runtime: bundled player (player Java sources in vendor/systemnnn). -->
         <activity
             android:name="com.tyranor.runtime.systemnnn.PlayerActivity"

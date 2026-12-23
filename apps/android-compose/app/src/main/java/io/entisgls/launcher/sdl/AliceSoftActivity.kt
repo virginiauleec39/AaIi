@@ -209,6 +209,8 @@ object AliceSoftRuntime {
         if (CmvsRuntime.markerNames(lower)) return EglsPrefs.RUNTIME_CMVS
         // Ethornell / BGI：system.arc / sysprg.arc / BGI.exe
         if (BgiRuntime.markerNames(lower)) return EglsPrefs.RUNTIME_BGI
+        // Kirikiri Z（krkrz，自研）：根目录 *.xp3 封包 / startup.tjs
+        if (KrkrzRuntime.markerNames(lower)) return EglsPrefs.RUNTIME_KRKZ
         return EglsPrefs.RUNTIME_EGLS
     }
 
