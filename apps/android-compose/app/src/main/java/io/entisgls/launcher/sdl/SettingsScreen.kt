@@ -48,12 +48,10 @@ fun SettingsScreen(
     onPickFont: () -> Unit,
     onClearFont: () -> Unit,
     customFontName: String?,
-    updateStatus: String?,
-    onCheckUpdate: () -> Unit,
     allFilesAccess: Boolean,
     onAllFilesAccess: () -> Unit,
-    onOpenGroup: () -> Unit,
-    onOpenDisclaimer: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onOpenWebDav: () -> Unit,
 ) {
     val context = LocalContext.current
     val palette = Egls.palette
@@ -198,45 +196,32 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(18.dp))
 
-        // ---- 更新 -------------------------------------------------------------
-        SectionLabel("更新")
+        // ---- 存档同步 ---------------------------------------------------------
+        SectionLabel("存档同步")
         GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            val webDav = SaveSync.loadConfig(context)
             GlassLinkRow(
-                label = "检查更新",
-                value = updateStatus ?: EglsPrefs.VERSION,
-                onClick = onCheckUpdate,
+                label = "WebDAV",
+                value = if (webDav.configured) "已配置" else "未配置",
+                onClick = onOpenWebDav,
                 backdrop = backdrop,
-                glyph = EglsGlyph.RESET,
-            )
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        // ---- 社区 -------------------------------------------------------------
-        SectionLabel("社区")
-        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
-            GlassLinkRow(
-                label = "用户群组",
-                value = EglsPrefs.GROUP_LABEL,
-                onClick = onOpenGroup,
-                backdrop = backdrop,
-                glyph = EglsGlyph.CHAT,
+                glyph = EglsGlyph.SDCARD,
             )
         }
 
         Spacer(Modifier.height(18.dp))
 
         // ---- 关于 -------------------------------------------------------------
+        // 检查更新 / 免责声明 / 用户群组都在关于界面里，设置里只留入口。
         SectionLabel("关于")
         GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
             GlassLinkRow(
-                label = "免责声明",
-                onClick = onOpenDisclaimer,
+                label = "关于 AaIi",
+                value = EglsPrefs.VERSION,
+                onClick = onOpenAbout,
                 backdrop = backdrop,
                 glyph = EglsGlyph.INFO,
             )
-            GlassDivider()
-            ValueRow(label = "版本", value = EglsPrefs.VERSION)
         }
 
         Spacer(Modifier.height(150.dp))

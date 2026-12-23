@@ -1,7 +1,13 @@
 package io.entisgls.launcher.sdl
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -26,17 +32,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
- * 启动页：打开 App 时先停留一小会儿的品牌页，液态玻璃卡片里是 AaIi 与版本号，
- * 淡入后自动进入游戏库。点一下可以跳过等待。
+ * 启动页（重写）：全屏主题微光缓缓漂移，AaIi 字标逐字浮现，
+ * 底部一条液态玻璃进度条走完后自动进入游戏库；点一下跳过。
  */
 @Composable
 fun SplashScreen(backdrop: Backdrop, onDone: () -> Unit) {
@@ -44,14 +56,24 @@ fun SplashScreen(backdrop: Backdrop, onDone: () -> Unit) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         shown = true
-        delay(1300)
+        delay(1600)
         onDone()
     }
-    val fade by animateFloatAsState(
+    val progress by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(durationMillis = 450),
-        label = "splash-fade",
+        animationSpec = tween(durationMillis = 1400, easing = LinearEasing),
+        label = "splash-progress",
     )
+    val drift by rememberInfiniteTransition(label = "splash-drift").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "splash-drift-value",
+    )
+
     Box(
         Modifier
             .fillMaxSize()
@@ -61,40 +83,101 @@ fun SplashScreen(backdrop: Backdrop, onDone: () -> Unit) {
             ) { onDone() },
         contentAlignment = Alignment.Center,
     ) {
-        GlassSurface(
-            backdrop = backdrop,
-            modifier = Modifier
-                .padding(horizontal = 44.dp)
-                .fillMaxWidth()
-                .alpha(fade)
-                .graphicsLayer {
-                    val scale = 0.96f + 0.04f * fade
-                    scaleX = scale
-                    scaleY = scale
-                },
-            contentPadding = 28.dp,
+        // 主题色光晕：两团光随时间缓慢靠近又分开，给玻璃字标做底。
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val sway = sin(drift * PI.toFloat()) * w * 0.08f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(palette.glow, Color.Transparent),
+                    center = Offset(w * 0.30f + sway, h * 0.38f),
+                    radius = w * 0.75f,
+                ),
+                radius = w * 0.75f,
+                center = Offset(w * 0.30f + sway, h * 0.38f),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        palette.accent.copy(alpha = if (palette.dark) 0.16f else 0.10f),
+                        Color.Transparent,
+                    ),
+                    center = Offset(w * 0.74f - sway, h * 0.62f),
+                    radius = w * 0.70f,
+                ),
+                radius = w * 0.70f,
+                center = Offset(w * 0.74f - sway, h * 0.62f),
+            )
+        }
+
+        Column(
+            Modifier.padding(horizontal = 40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Txt("AaIi", size = 44.sp, weight = FontWeight.Black, color = palette.ink)
-                Spacer(Modifier.height(8.dp))
-                Txt(
-                    "多引擎 Galgame 运行环境",
-                    size = 13.sp,
-                    color = palette.dim,
-                )
-                Spacer(Modifier.height(14.dp))
-                StatusPill("版本 ${EglsPrefs.VERSION}", emphasize = true)
+            // 字标逐字浮现：每个字母按进度依次淡入上浮。
+            Row {
+                "AaIi".forEachIndexed { index, letter ->
+                    val letterProgress = ((progress * 1.6f) - index * 0.18f).coerceIn(0f, 1f)
+                    Txt(
+                        letter.toString(),
+                        size = 64.sp,
+                        weight = FontWeight.Black,
+                        color = palette.ink,
+                        modifier = Modifier
+                            .alpha(letterProgress)
+                            .graphicsLayer { translationY = (1f - letterProgress) * 26f },
+                    )
+                }
             }
+            Spacer(Modifier.height(10.dp))
+            Txt(
+                "多引擎 Galgame 运行环境",
+                size = 14.sp,
+                color = palette.dim,
+                modifier = Modifier.alpha(((progress - 0.35f) / 0.4f).coerceIn(0f, 1f)),
+            )
+            Spacer(Modifier.height(28.dp))
+            // 液态玻璃进度条。
+            GlassSurface(
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth(0.72f),
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = 4.dp,
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(progress.coerceAtLeast(0.04f))
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .alpha(0.9f),
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    palette.accent.copy(alpha = 0.45f),
+                                    palette.accent,
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Txt(
+                "版本 ${EglsPrefs.VERSION}",
+                size = 12.sp,
+                color = palette.dim,
+                modifier = Modifier.alpha(((progress - 0.55f) / 0.4f).coerceIn(0f, 1f)),
+            )
         }
     }
 }
 
 /**
- * 关于界面：版本、检查更新、免责声明、用户群组与开源运行时仓库，
- * 入口在首页（启动页）右上角的 ⓘ。
+ * 关于界面（重写）：入口在设置 → 关于。
+ * 检查更新、免责声明、用户群组都收在这里，设置里不再重复放。
  */
 @Composable
 fun AboutScreen(
@@ -134,12 +217,18 @@ fun AboutScreen(
         Spacer(Modifier.height(16.dp))
 
         // ---- 品牌卡 -----------------------------------------------------------
-        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 22.dp) {
+        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 26.dp) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Txt("AaIi", size = 36.sp, weight = FontWeight.Black)
-                Spacer(Modifier.height(6.dp))
-                Txt("多引擎 Galgame 运行环境", size = 13.sp, color = palette.dim)
-                Spacer(Modifier.height(12.dp))
+                Txt("AaIi", size = 44.sp, weight = FontWeight.Black)
+                Spacer(Modifier.height(8.dp))
+                Txt(
+                    "在手机上运行你自己的 Galgame\nEGLS · AliceSoft · YU-RIS · SystemNNN · BGI · CMVS",
+                    size = 13.sp,
+                    color = palette.dim,
+                    lineHeight = 19.sp,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(14.dp))
                 StatusPill("版本 ${EglsPrefs.VERSION}", emphasize = true)
             }
         }
@@ -186,6 +275,14 @@ fun AboutScreen(
                 )
             }
         }
+        Spacer(Modifier.height(18.dp))
+        Txt(
+            "AaIi 只提供运行环境，不包含任何游戏内容。游戏版权归各自的权利人所有，请支持正版。",
+            size = 12.sp,
+            color = palette.dim,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
         Spacer(Modifier.height(150.dp))
     }
 }

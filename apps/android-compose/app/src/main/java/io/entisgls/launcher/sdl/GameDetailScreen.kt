@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -78,6 +79,36 @@ fun GameDetailScreen(
     // 已保存的选择立刻认，不等目录列表读完；否则列表没读完时点一下会把
     // 选择从「自动」开始切，等于把上次选的汉化 EXE 冲掉。
     val choseManually = engine.exe.isNotEmpty()
+    // 存档：导入 zip / WebDAV 上传下载，结果显示在存档卡片里。
+    var saveStatus by remember(game.id) { mutableStateOf<String?>(null) }
+    var saveBusy by remember(game.id) { mutableStateOf(false) }
+    val saveScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun runSave(action: suspend () -> String) {
+        if (saveBusy) return
+        saveBusy = true
+        saveScope.launch {
+            saveStatus = try {
+                withContext(Dispatchers.IO) { action() }
+            } catch (error: Exception) {
+                "操作失败：${error.message ?: error.javaClass.simpleName}"
+            }
+            saveBusy = false
+        }
+    }
+    val pickSaveZip = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runSave {
+                val dir = SaveSync.gameDir(context, game)
+                    ?: return@runSave "读不到游戏目录（SAF 目录需要「所有文件访问」权限）。"
+                val count = context.contentResolver.openInputStream(uri)?.use { input ->
+                    SaveSync.importZip(dir, input)
+                } ?: 0
+                if (count > 0) "已导入 $count 个存档文件。" else "这个 zip 里没有可导入的存档文件。"
+            }
+        }
+    }
 
     Column(
         Modifier
@@ -176,6 +207,41 @@ fun GameDetailScreen(
                 backdrop = backdrop,
                 glyph = EglsGlyph.PLAY,
             )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // ---- 存档：导入 / WebDAV 同步 ------------------------------------------
+        Spacer(Modifier.height(16.dp))
+        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            GlassLinkRow(
+                label = "导入存档",
+                value = "zip",
+                onClick = { pickSaveZip.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+                backdrop = backdrop,
+                glyph = EglsGlyph.FOLDER,
+                enabled = !saveBusy,
+            )
+            GlassDivider()
+            GlassLinkRow(
+                label = "上传存档到 WebDAV",
+                onClick = { runSave { SaveSync.upload(context, game) } },
+                backdrop = backdrop,
+                glyph = EglsGlyph.SDCARD,
+                enabled = !saveBusy,
+            )
+            GlassDivider()
+            GlassLinkRow(
+                label = "从 WebDAV 下载存档",
+                onClick = { runSave { SaveSync.download(context, game) } },
+                backdrop = backdrop,
+                glyph = EglsGlyph.RESET,
+                enabled = !saveBusy,
+            )
+            saveStatus?.let { status ->
+                Spacer(Modifier.height(10.dp))
+                Txt(status, size = 12.sp, color = palette.dim, lineHeight = 17.sp)
+            }
         }
 
         Spacer(Modifier.height(16.dp))

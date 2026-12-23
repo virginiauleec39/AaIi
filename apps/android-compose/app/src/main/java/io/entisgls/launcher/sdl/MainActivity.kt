@@ -106,6 +106,7 @@ private fun EglsRoot() {
     var splashDone by remember { mutableStateOf(false) }
     // 关于界面（首页右上角 ⓘ 进入）。
     var showAbout by remember { mutableStateOf(false) }
+    var showWebDavDialog by remember { mutableStateOf(false) }
     // Window position / size of the overlay container, used to place the menu.
     var rootOrigin by remember { mutableStateOf(androidx.compose.ui.unit.IntOffset.Zero) }
     var rootSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
@@ -219,7 +220,6 @@ private fun EglsRoot() {
                             menuAnchor = anchor
                             menuGame = game
                         },
-                        onOpenAbout = { showAbout = true },
                     )
                     else -> SettingsScreen(
                         controller = controller,
@@ -232,12 +232,10 @@ private fun EglsRoot() {
                         onPickFont = { pickFont.launch(arrayOf("*/*")) },
                         onClearFont = { controller.clearCustomFont() },
                         customFontName = controller.customFontName,
-                        updateStatus = controller.updateStatus,
-                        onCheckUpdate = { controller.checkUpdates(manual = true) },
                         allFilesAccess = AliceSoftRuntime.hasAllFilesAccess(),
                         onAllFilesAccess = { requestAllFilesAccess(context, controller) },
-                        onOpenGroup = { openGroup(context) },
-                        onOpenDisclaimer = { showDisclaimerDialog = true },
+                        onOpenAbout = { showAbout = true },
+                        onOpenWebDav = { showWebDavDialog = true },
                     )
                 }
             }
@@ -311,6 +309,9 @@ private fun EglsRoot() {
         }
         if (showRegistryDialog) {
             RegistryDialog(controller = controller, backdrop = backdrop, onDismiss = { showRegistryDialog = false })
+        }
+        if (showWebDavDialog) {
+            WebDavDialog(backdrop = backdrop, onDismiss = { showWebDavDialog = false })
         }
         if (showDisclaimerDialog) {
             DisclaimerDialog(backdrop = backdrop, onDismiss = { showDisclaimerDialog = false })
