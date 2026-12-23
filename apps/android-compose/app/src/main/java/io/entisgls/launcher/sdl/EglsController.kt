@@ -379,7 +379,7 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
                     EglsPrefs.RUNTIME_SYSNNN -> "资源可读取，识别为 SystemNNN 游戏（Emberfall），$source。"
                     EglsPrefs.RUNTIME_BGI -> "资源可读取，识别为 Ethornell / BGI 游戏（openbgi），$source。"
                     EglsPrefs.RUNTIME_CMVS -> "资源可读取，识别为 CMVS 游戏（cmvs-rs），$source。"
-                    EglsPrefs.RUNTIME_KRKZ -> "资源可读取，识别为 Kirikiri Z 游戏（krkrz 自研引擎），$source。"
+                    EglsPrefs.RUNTIME_KRKZ -> "资源可读取，识别为 Kirikiri Z 游戏（krkrz 开源运行时），$source。"
                     else -> "资源可读取，启动时将识别配置并检查兼容性。"
                 }
                 // 汉化启动文件（euphoria_sc.exe / SaDisticBlooD_chs.exe 这类）：

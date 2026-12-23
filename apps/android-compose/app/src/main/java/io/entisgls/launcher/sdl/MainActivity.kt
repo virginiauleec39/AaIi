@@ -107,6 +107,7 @@ private fun EglsRoot() {
     // 关于界面（首页右上角 ⓘ 进入）。
     var showAbout by remember { mutableStateOf(false) }
     var showWebDavDialog by remember { mutableStateOf(false) }
+    var showAiTranslateDialog by remember { mutableStateOf(false) }
     // Window position / size of the overlay container, used to place the menu.
     var rootOrigin by remember { mutableStateOf(androidx.compose.ui.unit.IntOffset.Zero) }
     var rootSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
@@ -236,6 +237,7 @@ private fun EglsRoot() {
                         onAllFilesAccess = { requestAllFilesAccess(context, controller) },
                         onOpenAbout = { showAbout = true },
                         onOpenWebDav = { showWebDavDialog = true },
+                        onOpenAiTranslate = { showAiTranslateDialog = true },
                     )
                 }
             }
@@ -309,6 +311,9 @@ private fun EglsRoot() {
         }
         if (showRegistryDialog) {
             RegistryDialog(controller = controller, backdrop = backdrop, onDismiss = { showRegistryDialog = false })
+        }
+        if (showAiTranslateDialog) {
+            AiTranslateDialog(backdrop = backdrop, onDismiss = { showAiTranslateDialog = false })
         }
         if (showWebDavDialog) {
             WebDavDialog(backdrop = backdrop, onDismiss = { showWebDavDialog = false })

@@ -52,6 +52,7 @@ fun SettingsScreen(
     onAllFilesAccess: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenWebDav: () -> Unit,
+    onOpenAiTranslate: () -> Unit,
 ) {
     val context = LocalContext.current
     val palette = Egls.palette
@@ -206,6 +207,21 @@ fun SettingsScreen(
                 onClick = onOpenWebDav,
                 backdrop = backdrop,
                 glyph = EglsGlyph.SDCARD,
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // ---- AI 汉化 ----------------------------------------------------------
+        SectionLabel("AI 汉化")
+        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
+            val ai = AiTranslate.readConfig(context)
+            GlassLinkRow(
+                label = "AI 翻译接口",
+                value = if (ai.isReady) ai.model else "未配置",
+                onClick = onOpenAiTranslate,
+                backdrop = backdrop,
+                glyph = EglsGlyph.INFO,
             )
         }
 

@@ -689,3 +689,97 @@ fun WebDavDialog(backdrop: Backdrop, onDismiss: () -> Unit) {
         GlassButton(label = "取消", onClick = onDismiss, backdrop = backdrop, modifier = Modifier.fillMaxWidth())
     }
 }
+
+/** AI 汉化配置弹窗：OpenAI 兼容接口地址 / 密钥 / 模型，密钥只存本机。 */
+@Composable
+fun AiTranslateDialog(backdrop: Backdrop, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val palette = Egls.palette
+    val initial = remember { AiTranslate.readConfig(context) }
+    var endpoint by remember { mutableStateOf(initial.endpoint) }
+    var apiKey by remember { mutableStateOf(initial.apiKey) }
+    var model by remember { mutableStateOf(initial.model) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var testing by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    @Composable
+    fun field(label: String, value: String, hint: String, onChange: (String) -> Unit) {
+        Txt(label, size = 12.sp, weight = FontWeight.SemiBold, color = palette.dim)
+        Spacer(Modifier.height(6.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            textStyle = TextStyle(color = palette.ink, fontSize = 14.sp),
+            cursorBrush = SolidColor(palette.accent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(palette.track)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) {
+                        Txt(hint, size = 13.sp, color = palette.dim.copy(alpha = 0.7f), maxLines = 1)
+                    }
+                    inner()
+                }
+            },
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+
+    DialogScaffold(backdrop = backdrop, onDismiss = onDismiss) {
+        Txt("AI 汉化", size = 18.sp, weight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Txt(
+            "自备 OpenAI 兼容接口，游戏文本批量翻译成简体中文并缓存。密钥只存在本机。",
+            size = 12.sp, color = palette.dim, lineHeight = 17.sp,
+        )
+        Spacer(Modifier.height(14.dp))
+        field("接口地址", endpoint, "https://api.openai.com/v1") { endpoint = it }
+        field("密钥", apiKey, "sk-...") { apiKey = it }
+        field("模型", model, "模型名") { model = it }
+        status?.let {
+            Txt(it, size = 13.sp, color = palette.accent, lineHeight = 18.sp)
+            Spacer(Modifier.height(12.dp))
+        }
+        GlassButton(
+            label = if (testing) "测试中…" else "测试翻译",
+            onClick = {
+                if (testing) return@GlassButton
+                testing = true
+                status = null
+                AiTranslate.writeConfig(context, AiTranslate.Config(endpoint, apiKey, model))
+                scope.launch {
+                    status = try {
+                        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            AiTranslate.translate(context, listOf("こんにちは、世界。"))
+                        }
+                        "测试成功：${result.firstOrNull().orEmpty()}"
+                    } catch (error: Exception) {
+                        "测试失败：${error.message ?: error.javaClass.simpleName}"
+                    }
+                    testing = false
+                }
+            },
+            backdrop = backdrop,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = endpoint.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank() && !testing,
+        )
+        Spacer(Modifier.height(10.dp))
+        GlassButton(
+            label = "保存",
+            onClick = {
+                AiTranslate.writeConfig(context, AiTranslate.Config(endpoint, apiKey, model))
+                onDismiss()
+            },
+            backdrop = backdrop,
+            modifier = Modifier.fillMaxWidth(),
+            accent = true,
+        )
+        Spacer(Modifier.height(10.dp))
+        GlassButton(label = "取消", onClick = onDismiss, backdrop = backdrop, modifier = Modifier.fillMaxWidth())
+    }
+}
