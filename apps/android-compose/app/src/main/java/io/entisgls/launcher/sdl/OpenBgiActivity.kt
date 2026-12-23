@@ -40,6 +40,8 @@ class OpenBgiActivity : Activity() {
     private lateinit var settings: BgiSettings
     private lateinit var gameDir: File
     private lateinit var gameId: String
+    /** 启动器选定的启动 EXE（自动识别的汉化 EXE 或手动选择），只用于编码判定。 */
+    private var gameExe: String = ""
     private var surfaceView: SurfaceView? = null
     private var errorView: android.widget.TextView? = null
     private lateinit var logFile: File
@@ -65,6 +67,7 @@ class OpenBgiActivity : Activity() {
         // 引擎与宿主的诊断日志（引擎自己写 stderr，宿主把 stderr 指到这个文件）
         logFile = File(filesDir, "bgi-log/${gameId.ifEmpty { "game" }}.txt")
         settings = EglsPrefs.readEngine(this, gameId).bgi
+        gameExe = intent?.getStringExtra("game_exe").orEmpty()
         // 日志开关关着就不建文件；上一局残留的也顺手清掉（正常情况下退出时就已删除）
         if (settings.logEnabled) logFile.parentFile?.mkdirs() else deleteLogFile()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -172,8 +175,17 @@ class OpenBgiActivity : Activity() {
         if (settings.skipDiscCheck) parts += "--no-disc-check"
         // 引擎的 --lang 只认 en / ja；其余语言值传过去只会被当成未知选项忽略。
         if (settings.language == "en" || settings.language == "ja") parts += "--lang=${settings.language}"
-        // 死循环一样贴着乱码的根源：脚本编码。auto 交给引擎按每条字符串判定。
-        if (settings.textEncoding != "auto") parts += "--text=${settings.textEncoding}"
+        // 死循环一样贴着乱码的根源：脚本编码。auto 交给引擎按每条字符串判定；
+        // 但目录里有汉化启动文件（*_sc.exe / *_chs.exe 等）时已经能确定是
+        // 汉化版，auto 直接按 GBK 加载（BGI 编码选项里没有 Big5，繁体保持 auto）。
+        val textEncoding = if (settings.textEncoding == "auto" &&
+            ChinesePatchExe.textEncoding(gameExe) == "gbk"
+        ) {
+            "gbk"
+        } else {
+            settings.textEncoding
+        }
+        if (textEncoding != "auto") parts += "--text=$textEncoding"
         return parts.joinToString(" ")
     }
 

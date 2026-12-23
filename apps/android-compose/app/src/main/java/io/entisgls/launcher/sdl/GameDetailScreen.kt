@@ -140,10 +140,17 @@ fun GameDetailScreen(
         Spacer(Modifier.height(16.dp))
 
         // ---- 启动 EXE：点一下切到目录里的下一个 .exe（自动 → a.exe → b.exe → 自动）----
+        // 自动时若识别到汉化启动文件（*_sc.exe / *_chs.exe 等），直接显示它，
+        // 让用户知道启动会优先加载汉化版，而不是原版 EXE。
+        val autoChineseExe = if (choseManually) null else ChinesePatchExe.detect(exes)
         GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
             GlassLinkRow(
                 label = "启动 EXE",
-                value = if (choseManually) engine.exe else "自动",
+                value = when {
+                    choseManually -> engine.exe
+                    autoChineseExe != null -> "自动（汉化：$autoChineseExe）"
+                    else -> "自动"
+                },
                 onClick = {
                     val options = listOf("") + exes
                     if (options.size <= 1) return@GlassLinkRow
