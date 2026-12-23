@@ -73,6 +73,8 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightStatusBars = !night
             isAppearanceLightNavigationBars = !night
         }
+        // 先读回上次选的主题，第一帧就是用户选的配色，不闪一下系统配色。
+        EglsAppearance.load(this)
         setContent { EglsTheme { EglsRoot() } }
     }
 }

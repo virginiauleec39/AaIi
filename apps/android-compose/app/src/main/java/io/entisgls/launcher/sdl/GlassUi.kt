@@ -77,6 +77,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -155,14 +156,15 @@ fun Txt(
 fun GlassSurface(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(28.dp),
     tint: Color = Egls.palette.glassTint,
     border: Color = Egls.palette.glassBorder,
     contentPadding: Dp = 16.dp,
-    lensLift: Dp = 12.dp,
-    lensCurvature: Dp = 24.dp,
+    lensLift: Dp = 18.dp,
+    lensCurvature: Dp = 36.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val palette = Egls.palette
     Column(
         modifier
             .drawBackdrop(
@@ -170,10 +172,40 @@ fun GlassSurface(
                 shape = { shape },
                 effects = {
                     vibrancy()
-                    blur(3.dp.toPx())
-                    lens(lensLift.toPx(), lensCurvature.toPx())
+                    blur(8.dp.toPx())
+                    lens(lensLift.toPx(), lensCurvature.toPx(), chromaticAberration = true)
                 },
-                onDrawSurface = { drawRect(tint) },
+                // 液态玻璃的厚度感：顶部亮边高光 + 柔和投影 + 内阴影压出凹面。
+                highlight = { Highlight(width = 1.dp, blurRadius = 2.dp, alpha = 0.9f) },
+                shadow = {
+                    Shadow(
+                        radius = 32.dp,
+                        offset = DpOffset(0.dp, 8.dp),
+                        color = Color.Black.copy(alpha = if (palette.dark) 0.35f else 0.12f),
+                    )
+                },
+                innerShadow = {
+                    InnerShadow(
+                        radius = 24.dp,
+                        offset = DpOffset(0.dp, 12.dp),
+                        color = Color.White.copy(alpha = if (palette.dark) 0.10f else 0.35f),
+                    )
+                },
+                onDrawSurface = {
+                    drawRect(tint)
+                    // 表面光泽：上亮下透的斜向 sheen，滚动时像光在玻璃上滑。
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (palette.dark) 0.14f else 0.38f),
+                                Color.Transparent,
+                                Color.White.copy(alpha = if (palette.dark) 0.05f else 0.14f),
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, size.height),
+                        )
+                    )
+                },
             )
             .border(1.dp, border, shape)
             .padding(contentPadding),
@@ -208,10 +240,19 @@ fun GlassButton(
                 backdrop = backdrop,
                 shape = { Capsule() },
                 effects = {
-                    // Same recipe as the AndroidLiquidGlass LiquidButton demo.
+                    // AndroidLiquidGlass LiquidButton 配方，再加厚一点：
+                    // 更强的模糊与折射 + 色散，按钮边缘有液态玻璃的彩边。
                     vibrancy()
-                    blur(2.dp.toPx())
-                    lens(12.dp.toPx(), 24.dp.toPx())
+                    blur(6.dp.toPx())
+                    lens(16.dp.toPx(), 32.dp.toPx(), chromaticAberration = true)
+                },
+                highlight = { Highlight(width = 1.dp, blurRadius = 2.dp, alpha = 0.9f) },
+                innerShadow = {
+                    InnerShadow(
+                        radius = 16.dp,
+                        offset = DpOffset(0.dp, 8.dp),
+                        color = Color.White.copy(alpha = if (palette.dark) 0.12f else 0.40f),
+                    )
                 },
                 layerBlock = if (interactive) {
                     {
@@ -239,7 +280,19 @@ fun GlassButton(
                 } else {
                     null
                 },
-                onDrawSurface = { drawRect(tint) },
+                onDrawSurface = {
+                    drawRect(tint)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (palette.dark) 0.16f else 0.42f),
+                                Color.Transparent,
+                            ),
+                            startY = 0f,
+                            endY = size.height,
+                        )
+                    )
+                },
             )
             .clickable(
                 interactionSource = null,
