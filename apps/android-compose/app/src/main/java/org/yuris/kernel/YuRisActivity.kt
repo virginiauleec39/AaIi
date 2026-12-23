@@ -24,6 +24,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
+import io.entisgls.launcher.sdl.ChinesePatchExe
 import io.entisgls.launcher.sdl.EglsPrefs
 import io.entisgls.launcher.sdl.YuRisSettings
 import org.json.JSONObject
@@ -48,6 +49,8 @@ class YuRisActivity : Activity() {
     private lateinit var presenter: DialogPresenter
     private lateinit var settings: YuRisSettings
     private var gameDir: File? = null
+    /** 启动器选定的启动 EXE（自动识别的汉化 EXE 或手动选择），只用于编码判定。 */
+    private var gameExe: String = ""
 
     @Volatile private var running = false
     @Volatile private var paused = false
@@ -102,6 +105,7 @@ class YuRisActivity : Activity() {
         gameDir = intent?.getStringExtra("yuris_dir")?.takeIf { it.isNotBlank() }?.let { File(it) }
         val gameId = intent?.getStringExtra("game_id").orEmpty()
         settings = EglsPrefs.readEngine(this, gameId).yuris
+        gameExe = intent?.getStringExtra("game_exe").orEmpty()
         fpsDraw = settings.fps.coerceIn(15, 240)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -327,7 +331,14 @@ class YuRisActivity : Activity() {
         config.put("backend", settings.backend)
         config.put("fps", settings.fps.coerceIn(15, 240))
         if (settings.gpuBackend != "auto") config.put("gpu_backend", settings.gpuBackend)
-        config.put("patch", settings.patch)
+        // YU-RIS 内核不读 EXE：目录里有汉化启动文件（*_sc.exe / *_chs.exe 等）
+        // 且编码设置是 auto 时，按汉化编码加载脚本，避免中文乱码。
+        val patchEncoding = if (settings.patch == "auto") {
+            ChinesePatchExe.textEncoding(gameExe) ?: settings.patch
+        } else {
+            settings.patch
+        }
+        config.put("patch", patchEncoding)
         if (settings.saveCodec.isNotEmpty()) config.put("save_codec", settings.saveCodec)
         config.put("movie_backend", settings.movieBackend)
         config.put("compat_mode", settings.compatMode)

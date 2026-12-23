@@ -243,15 +243,28 @@ object AliceSoftRuntime {
 
     /**
      * 启动页选的 EXE 对应的 System 4 入口：b.exe 优先用同名的 b.ain（忽略大小写）。
-     * 没有同名 .ain 时返回 null，走原来的自动选择。
+     * 汉化 EXE（game_chs.exe / game_sc.exe）没有同名 .ain 时，再找汉化 .ain
+     * （game_chs.ain / game_sc.ain / alicestart.chs 对应的入口由目录模式处理），
+     * 避免自动选择按字母序挑到原版 .ain。都没有时返回 null，走原来的自动选择。
      */
     private fun matchingAin(root: File, exe: String): File? {
         if (exe.isBlank()) return null
         val stem = exe.substringBeforeLast('.').lowercase(Locale.ROOT)
         if (stem.isEmpty()) return null
-        return root.listFiles()?.firstOrNull {
-            it.isFile && it.name.equals("$stem.ain", ignoreCase = true)
-        }
+        val files = root.listFiles()?.filter { it.isFile }.orEmpty()
+        files.firstOrNull { it.name.equals("$stem.ain", ignoreCase = true) }?.let { return it }
+        if (!ChinesePatchExe.isChinesePatchExe(exe)) return null
+        // 汉化 .ain 常见命名：<原名>_chs.ain / <原名>_sc.ain / <原名>.chs.ain，
+        // 以及与汉化 EXE 只差标记的其它组合；按文件名排序保证结果确定。
+        return files
+            .filter {
+                it.name.lowercase(Locale.ROOT).endsWith(".ain") &&
+                    ChinesePatchExe.isChinesePatchExe(
+                        it.name.lowercase(Locale.ROOT).removeSuffix(".ain") + ".exe"
+                    )
+            }
+            .sortedBy { it.name.lowercase(Locale.ROOT) }
+            .firstOrNull()
     }
 
     /** System 4 启动目标：有标准启动 ini 时传目录，否则第一个 .ain，再否则目录。 */

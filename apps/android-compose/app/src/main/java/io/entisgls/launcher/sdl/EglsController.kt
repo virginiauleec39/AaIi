@@ -380,20 +380,35 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
                     EglsPrefs.RUNTIME_CMVS -> "资源可读取，识别为 CMVS 游戏（cmvs-rs），$source。"
                     else -> "资源可读取，启动时将识别配置并检查兼容性。"
                 }
-                statusMessage = if (message.isEmpty()) base else "$message\n$base"
+                // 汉化启动文件（euphoria_sc.exe / SaDisticBlooD_chs.exe 这类）：
+                // 没手动选启动 EXE 时启动会自动优先加载它，先在这里告诉用户。
+                val manualExe = EglsPrefs.readEngine(app, target.id).exe
+                val chineseExe = if (problem == null && manualExe.isBlank()) {
+                    ChinesePatchExe.detect(names)
+                } else {
+                    null
+                }
+                val withChinese = if (chineseExe != null) {
+                    "$base\n已自动识别汉化启动文件 $chineseExe，启动时优先加载。"
+                } else {
+                    base
+                }
+                statusMessage = if (message.isEmpty()) withChinese else "$message\n$withChinese"
             }
         }
     }
 
     /**
-     * 游戏目录顶层的 .exe 候选（按名字排序）。详情页「启动 EXE」一行用它做切换环，
-     * 例如目录里同时有 a.exe / b.exe 时可以在启动前选要用的那个。
+     * 游戏目录顶层的 .exe 候选（汉化 EXE 排最前，其余按名字排序）。详情页
+     * 「启动 EXE」一行用它做切换环，例如目录里同时有 a.exe / b.exe 时可以
+     * 在启动前选要用的那个；不手动选时启动会自动识别汉化 EXE 并优先加载。
      */
     fun exeCandidates(game: ResourceStore.Game): List<String> =
-        runCatching { namesOf(game) }
-            .getOrDefault(emptyList())
-            .filter { !it.contains('/') && it.lowercase().endsWith(".exe") }
-            .sortedBy { it.lowercase() }
+        ChinesePatchExe.sortCandidates(
+            runCatching { namesOf(game) }
+                .getOrDefault(emptyList())
+                .filter { !it.contains('/') && it.lowercase().endsWith(".exe") }
+        )
 
     /** 顶层文件名：本地目录直接列出，SAF 目录（系统文件夹选择器加入的都算）通过文档树读取。 */
     private fun namesOf(game: ResourceStore.Game): List<String> {
@@ -527,9 +542,13 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
             val names = runCatching { namesOf(target) }.getOrDefault(emptyList())
             val runtime = EglsPrefs.resolveRuntime(names, target.id, app)
             // 启动页选的 EXE：必须是目录顶层真实存在的 .exe，否则按「自动」处理。
+            // 自动时优先识别汉化启动文件（euphoria_sc.exe / SaDisticBlooD_chs.exe
+            // 这类与原版 EXE 放在同一目录的汉化 EXE），所有运行时都传同一个
+            // game_exe：EGLS 读它内嵌的启动配置，AliceSoft 找同名 .ain，
+            // YU-RIS / BGI 按它把文本编码切到 GBK/Big5。手动选过则以手动为准。
             val chosenExe = EglsPrefs.readEngine(app, target.id).exe
                 .takeIf { it.isNotBlank() && !it.contains('/') && names.any { name -> name == it } }
-                .orEmpty()
+                ?: ChinesePatchExe.detect(names).orEmpty()
             if (runtime == EglsPrefs.RUNTIME_EGLS) {
                 // Re-validate the stored PSB override before handing over to SDL.
                 PsbKeySettings.read(app, target.id)
