@@ -352,7 +352,7 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
         val ticket = generation
         readinessTask = worker.submit {
             val names = runCatching { namesOf(target) }.getOrDefault(emptyList())
-            val runtime = EglsPrefs.resolveRuntime(names, target.id, app)
+            val runtime = EglsPrefs.resolveRuntime(names, target, app)
             val problem = when (runtime) {
                 EglsPrefs.RUNTIME_ALICE -> aliceReadiness(target, names)
                 EglsPrefs.RUNTIME_YURIS -> yurisReadiness(target, names)
@@ -540,7 +540,7 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
         if (!canLaunch) return false
         return try {
             val names = runCatching { namesOf(target) }.getOrDefault(emptyList())
-            val runtime = EglsPrefs.resolveRuntime(names, target.id, app)
+            val runtime = EglsPrefs.resolveRuntime(names, target, app)
             // 启动页选的 EXE：必须是目录顶层真实存在的 .exe，否则按「自动」处理。
             // 自动时优先识别汉化启动文件（euphoria_sc.exe / SaDisticBlooD_chs.exe
             // 这类与原版 EXE 放在同一目录的汉化 EXE），所有运行时都传同一个
@@ -580,7 +580,7 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
                     .putExtra("yuris_dir", directory.absolutePath)
                     .putExtra("game_exe", chosenExe))
                 EglsPrefs.RUNTIME_SYSNNN -> app.startActivity(SystemNnnRuntime.launchIntent(
-                    app, directory, target.name, EglsPrefs.readEngine(app, target.id).systemnnn)
+                    app, directory, target.name, EglsPrefs.readEngineForGame(app, target).systemnnn)
                     .putExtra("game_exe", chosenExe))
                 EglsPrefs.RUNTIME_BGI -> app.startActivity(Intent(app, OpenBgiActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -104,7 +104,7 @@ class YuRisActivity : Activity() {
         super.onCreate(savedInstanceState)
         gameDir = intent?.getStringExtra("yuris_dir")?.takeIf { it.isNotBlank() }?.let { File(it) }
         val gameId = intent?.getStringExtra("game_id").orEmpty()
-        settings = EglsPrefs.readEngine(this, gameId).yuris
+        settings = EglsPrefs.readEngineForDir(this, gameId, gameDir?.absolutePath).yuris
         gameExe = intent?.getStringExtra("game_exe").orEmpty()
         fpsDraw = settings.fps.coerceIn(15, 240)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
