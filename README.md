@@ -2,18 +2,6 @@
 
 Android 多引擎 Galgame 运行环境（ARM64）。点游戏直接进游戏，不显示运行时首页。
 
-## 引擎
-
-| 引擎 | 识别标记 |
-| --- | --- |
-| EntisGLS | `cotopha.xml` / `.noa` / `.csx` |
-| AliceSoft | `.ain` / `.ald` |
-| YU-RIS | `*.ypf` |
-| SystemNNN | `spt/sys.spt` |
-| Ethornell / BGI | `system.arc` |
-| CMVS | `start.ps3` / `script.cpz` |
-| Kirikiri Z (krkr2) | `*.xp3` / `startup.tjs`（自带运行时） |
-
 ## 功能
 
 - 汉化自动识别：汉化 EXE（`_chs` / `_sc` 等，带版本号也行）、`init2/`、汉化数据文件自动加载
