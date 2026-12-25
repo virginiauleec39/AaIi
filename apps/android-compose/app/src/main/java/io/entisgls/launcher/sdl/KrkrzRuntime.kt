@@ -8,11 +8,11 @@ import java.util.Locale
 import java.util.zip.Inflater
 
 /**
- * AaIi 自研 Kirikiri Z（krkrz）引擎，第一阶段：识别 + XP3 封包解析。
+ * AaIi Kirikiri Z（krkrz）引擎，第一阶段：识别 + XP3 封包解析。
  *
  * Kirikiri 游戏的标记是根目录的 *.xp3 封包（data.xp3 等）和
  * startup.tjs 入口脚本。这一阶段先把 XP3 索引完整解析出来（文件清单、
- * 压缩方式、入口脚本定位），TJS2 虚拟机与渲染在内核侧逐步自研
+ * 压缩方式、入口脚本定位），TJS2 虚拟机与渲染在内核侧逐步
  * （native/kernel/krkrz/），不依赖任何现成 krkrz 二进制。
  */
 object KrkrzRuntime {

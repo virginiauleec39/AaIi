@@ -88,7 +88,7 @@ val EglsLightPalette = EglsPalette(
 
 
 
-/** 高斯：自研高斯模糊主题（Rust 计算模糊参数，Kotlin 渲染）。 */
+/** 高斯：高斯模糊主题（Rust 计算模糊参数，Kotlin 渲染）。 */
 val EglsGaussPalette = EglsPalette(
     dark = false,
     backdropTop = Color(0xFFF5F5F7),

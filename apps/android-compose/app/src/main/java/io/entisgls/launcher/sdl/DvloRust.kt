@@ -1,6 +1,6 @@
 package io.entisgls.launcher.sdl
 
-/** DvloRust：自研 Rust 汉化识别 + Windows 环境模拟，原生本地运行。 */
+/** DvloRust：Rust 汉化识别 + Windows 环境模拟，原生本地运行。 */
 object DvloRust {
     private val loaded = runCatching { System.loadLibrary("dvlorust") }.isSuccess
 

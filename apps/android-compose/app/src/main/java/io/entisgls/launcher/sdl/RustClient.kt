@@ -57,7 +57,7 @@ class RustClientView(
                     )
                     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
                     paint.shader = null
-                    // 背景光晕（自研玻璃的底）
+                    // 背景光晕（玻璃的底）
                     paint.color = if (cmd.optBoolean("dark")) Color.argb(60, 90, 140, 255) else Color.argb(45, 140, 180, 255)
                     canvas.drawCircle(width * 0.85f, height * 0.12f, width * 0.45f, paint)
                     paint.color = if (cmd.optBoolean("dark")) Color.argb(45, 255, 120, 190) else Color.argb(35, 255, 170, 210)
@@ -89,7 +89,7 @@ class RustClientView(
         }
     }
 
-    /** 自研液态玻璃：半透明填充 + 顶部高光 + 底部内阴影 + 描边。 */
+    /** 液态玻璃：半透明填充 + 顶部高光 + 底部内阴影 + 描边。 */
     private fun drawGlass(canvas: Canvas, dark: Boolean, x: Float, y: Float, w: Float, h: Float, r: Float) {
         val rect = RectF(x, y, x + w, y + h)
         // 投影
