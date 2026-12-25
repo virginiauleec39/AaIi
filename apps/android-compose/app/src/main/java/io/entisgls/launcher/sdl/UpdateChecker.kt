@@ -23,6 +23,53 @@ object UpdateChecker {
     private const val MAX_BYTES = 128 * 1024
     private const val TIMEOUT_MS = 6000
 
+    /** 镜像加速：直连失败依次换镜像。 */
+    val MIRRORS = listOf(
+        "",
+        "https://gh-proxy.com/",
+        "https://ghfast.top/",
+        "https://mirror.ghproxy.com/",
+    )
+
+    fun mirrored(url: String, mirror: String): String =
+        if (mirror.isEmpty()) url else mirror + url
+
+    /** App 内下载 APK 并拉起安装。 */
+    fun downloadAndInstall(context: Context, info: UpdateInfo, onProgress: (Int) -> Unit) {
+        Thread {
+            val apkUrl = "https://github.com/virginiauleec39/AaIi/releases/download/v" +
+                info.version + "/AaIi-" + info.version + ".apk"
+            var done = false
+            for (mirror in MIRRORS) {
+                if (done) break
+                runCatching {
+                    val conn = (URL(mirrored(apkUrl, mirror)).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000; readTimeout = 30000; instanceFollowRedirects = true
+                    }
+                    val total = conn.contentLengthLong
+                    val file = java.io.File(context.cacheDir, "AaIi-update.apk")
+                    conn.inputStream.use { input ->
+                        file.outputStream().use { out ->
+                            val buf = ByteArray(8192); var read: Int; var sum = 0L
+                            while (input.read(buf).also { read = it } >= 0) {
+                                out.write(buf, 0, read); sum += read
+                                if (total > 0) onProgress((sum * 100 / total).toInt())
+                            }
+                        }
+                    }
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        context, context.packageName + ".fileprovider", file)
+                    context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    })
+                    done = true
+                }
+            }
+            if (!done) openDownload(context, info)
+        }.start()
+    }
+
     /** 本机 versionCode（不依赖 BuildConfig）。 */
     @Suppress("DEPRECATION")
     fun installedVersionCode(context: Context): Int =

@@ -21,6 +21,13 @@
         android:enableOnBackInvokedCallback="false"
         android:theme="@style/Theme.EGLS">
 
+        <!-- Kirikiroid2 (cocos2dx) reads this application meta-data to know
+             which native library to load (libgame.so); without it the
+             runtime crashes with UnsatisfiedLinkError on launch. -->
+        <meta-data
+            android:name="android.app.lib_name"
+            android:value="game" />
+
         <!-- Compose entry point: game library, settings (mouse / registry), about. -->
         <activity
             android:name="io.entisgls.launcher.sdl.MainActivity"
@@ -78,8 +85,17 @@
             android:screenOrientation="sensorLandscape"
             android:configChanges="density|fontScale|layoutDirection|locale|grammaticalGender|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
 
-        <!-- Kirikiri Z runtime (krkrz, self-developed): XP3 parser + TJS2 VM in progress. -->
+        <!-- Kirikiri Z runtime: bundled Kirikiroid2 (vendor/kirikiroid2). -->
         <activity
+            android:name="org.tvp.kirikiri2_yuri_10309.Kirikiroid2"
+            android:exported="false"
+            android:windowSoftInputMode="adjustPan"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="density|fontScale|layoutDirection|locale|grammaticalGender|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
+<activity
             android:name="io.entisgls.launcher.sdl.KrkrzActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
@@ -87,7 +103,7 @@
             android:screenOrientation="sensorLandscape"
             android:configChanges="density|fontScale|layoutDirection|locale|grammaticalGender|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
 
-        <!-- SystemNNN-Emberfall runtime: bundled player (player Java sources in vendor/systemnnn). -->
+        <!-- AetherSystemNNN runtime: bundled player (player Java sources in vendor/systemnnn). -->
         <activity
             android:name="com.tyranor.runtime.systemnnn.PlayerActivity"
             android:exported="false"
@@ -95,5 +111,6 @@
             android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" /></provider>
     </application>
 </manifest>

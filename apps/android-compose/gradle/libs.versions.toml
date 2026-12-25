@@ -4,7 +4,6 @@ kotlin = "2.5.0"
 core = "1.19.1"
 activity = "1.13.0"
 compose = "1.13.0"
-kyantShapes = "1.2.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core" }
@@ -12,7 +11,6 @@ androidx-activity-compose = { group = "androidx.activity", name = "activity-comp
 compose-ui = { group = "androidx.compose.ui", name = "ui", version.ref = "compose" }
 compose-foundation = { group = "androidx.compose.foundation", name = "foundation", version.ref = "compose" }
 compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics", version.ref = "compose" }
-kyant-shapes = { group = "io.github.kyant0", name = "shapes", version.ref = "kyantShapes" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

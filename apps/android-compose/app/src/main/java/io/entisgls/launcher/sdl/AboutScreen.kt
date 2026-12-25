@@ -41,7 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
+import io.entisgls.launcher.sdl.glass.Backdrop
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
@@ -249,6 +249,22 @@ fun AboutScreen(
                 onClick = onOpenDisclaimer,
                 backdrop = backdrop,
                 glyph = EglsGlyph.SHIELD,
+            )
+            GlassDivider()
+            GlassLinkRow(
+                label = "意见反馈",
+                value = "GitHub Issue",
+                onClick = { openUrl(context, "https://github.com/virginiauleec39/AaIi/issues/new") },
+                backdrop = backdrop,
+                glyph = EglsGlyph.CHAT,
+            )
+            GlassDivider()
+            GlassLinkRow(
+                label = "QQ 群",
+                value = "1057709529",
+                onClick = { openUrl(context, "https://qun.qq.com/universal-share/share?ac=1&authKey=zWRnO3V5e5Bm%2FUBD9S5EfGEue4E2v07F6UCXVwa311RlDfsv2zRTmaXiiPnMidlI&busi_data=eyJncm91cENvZGUiOiIxMDU3NzA5NTI5IiwidG9rZW4iOiJ4UzFxQTVNWkpGWEE0MEJDVk9kcDUzSHRyUzgwZVQ4dGpCNUlRdDhVWktrL3ZZTmQyK0JDYlc1UlBZZWNUZ2lBIiwidWluIjoiMjQ3MjU3NzAyMSJ9&data=GReIz3-Zg-9gtB4k8015P_iZBRvYETSvWAcqiSAVW7iJoUYEQUGxfZKvJbJ4TncydR4_XJ5x4KBbuFek-2rFuA&svctype=4&tempid=h5_group_info") },
+                backdrop = backdrop,
+                glyph = EglsGlyph.CHAT,
             )
             GlassDivider()
             GlassLinkRow(

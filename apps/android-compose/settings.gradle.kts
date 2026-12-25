@@ -23,6 +23,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AaIi"
-// :backdrop is the vendored Kyant0/AndroidLiquidGlass library (Liquid Glass).
 include(":app")
-include(":backdrop")

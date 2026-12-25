@@ -178,9 +178,9 @@ class OpenBgiActivity : Activity() {
         // 死循环一样贴着乱码的根源：脚本编码。auto 交给引擎按每条字符串判定；
         // 但目录里有汉化启动文件（*_sc.exe / *_chs.exe 等）时已经能确定是
         // 汉化版，auto 直接按 GBK 加载（BGI 编码选项里没有 Big5，繁体保持 auto）。
-        val textEncoding = if (settings.textEncoding == "auto" &&
-            ChinesePatchExe.textEncoding(gameExe) == "gbk"
-        ) {
+        val patchEncoding = intent?.getStringExtra("game_patch_encoding")
+            ?.takeIf { it.isNotEmpty() } ?: ChinesePatchExe.textEncoding(gameExe)
+        val textEncoding = if (settings.textEncoding == "auto" && patchEncoding == "gbk") {
             "gbk"
         } else {
             settings.textEncoding

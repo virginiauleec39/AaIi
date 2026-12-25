@@ -32,6 +32,8 @@ object PatchLoader {
         val isPatch: Boolean,
         /** 手动选择是否生效（false 表示手动文件不存在已回退自动）。 */
         val manualApplied: Boolean,
+        /** 汉化数据文件/补丁目录（game_chs.ain、init2/ 等），真实文件名。 */
+        val patchFiles: List<String> = emptyList(),
     ) {
         /** 配套补丁里的资源包（.pack/.noa），注入为最高优先级 archive。 */
         val patchArchives: List<String>
@@ -52,18 +54,27 @@ object PatchLoader {
         }
         val autoPatch = ChinesePatchExe.detect(names)
         val exe = manual ?: autoPatch.orEmpty()
-        val isPatch = exe.isNotEmpty() && ChinesePatchExe.isChinesePatchExe(exe)
+        val exeIsPatch = exe.isNotEmpty() && ChinesePatchExe.isChinesePatchExe(exe)
+        // 汉化数据文件单独识别：只给补丁包/补丁目录不给汉化 EXE 的汉化，
+        // 以前完全不触发；现在也算汉化加载，编码按补丁文件判定。
+        val patchFiles = ChinesePatchExe.patchFiles(names)
+        val isPatch = exeIsPatch || patchFiles.isNotEmpty()
         return Plan(
             exe = exe,
-            originalExe = if (isPatch) {
+            originalExe = if (exeIsPatch) {
                 ChinesePatchExe.originalExe(names, exe).orEmpty()
             } else {
                 ""
             },
-            companions = if (isPatch) ChinesePatchExe.companions(names, exe) else emptyList(),
-            textEncoding = if (isPatch) ChinesePatchExe.textEncoding(exe) else null,
+            companions = if (exeIsPatch) ChinesePatchExe.companions(names, exe) else emptyList(),
+            textEncoding = when {
+                exeIsPatch -> ChinesePatchExe.textEncoding(exe)
+                patchFiles.isNotEmpty() -> ChinesePatchExe.patchFileEncoding(patchFiles.first())
+                else -> null
+            },
             isPatch = isPatch,
             manualApplied = manual != null,
+            patchFiles = patchFiles,
         )
     }
 }

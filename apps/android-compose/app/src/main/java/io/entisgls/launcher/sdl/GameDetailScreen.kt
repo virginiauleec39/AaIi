@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
+import io.entisgls.launcher.sdl.glass.Backdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -180,36 +180,6 @@ fun GameDetailScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        // ---- 启动 EXE：点一下切到目录里的下一个 .exe（自动 → a.exe → b.exe → 自动）----
-        // 自动时若识别到汉化启动文件（*_sc.exe / *_chs.exe 等），直接显示它，
-        // 让用户知道启动会优先加载汉化版，而不是原版 EXE。
-        val autoChineseExe = if (choseManually) null else ChinesePatchExe.detect(exes)
-        GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
-            GlassLinkRow(
-                label = "启动 EXE",
-                value = when {
-                    choseManually -> engine.exe
-                    autoChineseExe != null -> "自动（汉化：$autoChineseExe）"
-                    else -> "自动"
-                },
-                onClick = {
-                    // 目录列表还没读完时不响应，避免把已保存的选择冲掉。
-                    if (exes.isEmpty()) return@GlassLinkRow
-                    val options = listOf("") + exes
-                    val current = engine.exe.takeIf { it in options } ?: ""
-                    val next = options[(options.indexOf(current) + 1) % options.size]
-                    val updated = engine.copy(exe = next)
-                    engine = updated
-                    // 两份都存：按条目 id 的引擎设置 + 按游戏目录的稳定存档。
-                    EglsPrefs.writeEngineForGame(context, game, updated)
-                    EglsPrefs.writeExeChoice(context, game, next)
-                },
-                backdrop = backdrop,
-                glyph = EglsGlyph.PLAY,
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
 
         // ---- 存档：导入 / WebDAV 同步 ------------------------------------------
         Spacer(Modifier.height(16.dp))

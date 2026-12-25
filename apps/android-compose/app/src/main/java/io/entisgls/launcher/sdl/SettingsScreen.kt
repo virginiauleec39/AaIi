@@ -24,7 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
+import io.entisgls.launcher.sdl.glass.Backdrop
 
 /**
  * Settings page.
@@ -72,7 +72,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(18.dp))
 
         // ---- 外观 -------------------------------------------------------------
-        // 主题点一下切下一个：跟随系统 → 浅色 → 深色 → 海蓝 → 樱粉 → 紫晶，
+        // 主题点一下切下一个：跟随系统 → 浅色 → 深色 → Material 3 Expressive → Mochi UI → Miuix，
         // 立刻生效并记住，下次打开还是这个主题。
         SectionLabel("外观")
         GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
@@ -213,11 +213,11 @@ fun SettingsScreen(
         Spacer(Modifier.height(18.dp))
 
         // ---- AI 汉化 ----------------------------------------------------------
-        SectionLabel("AI 汉化")
+        SectionLabel("AI")
         GlassSurface(backdrop = backdrop, modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp) {
             val ai = AiTranslate.readConfig(context)
             GlassLinkRow(
-                label = "AI 翻译接口",
+                label = "AI 供应商",
                 value = if (ai.isReady) ai.model else "未配置",
                 onClick = onOpenAiTranslate,
                 backdrop = backdrop,

@@ -43,12 +43,12 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
+import io.entisgls.launcher.sdl.glass.layerBackdrop
+import io.entisgls.launcher.sdl.glass.rememberLayerBackdrop
+import io.entisgls.launcher.sdl.glass.drawBackdrop
+
+
+
 
 /**
  * EGLS launcher entry point.
@@ -212,6 +212,7 @@ private fun EglsRoot() {
                         backdrop = backdrop,
                         onBack = { detailId = null },
                     )
+                    tab == 1 -> AiScreen(controller = controller, backdrop = backdrop)
                     tab == 0 -> HomeScreen(
                         controller = controller,
                         backdrop = backdrop,
@@ -242,13 +243,13 @@ private fun EglsRoot() {
                 }
             }
             // Room for the floating navigation bar.
-            Spacer(Modifier.height(96.dp))
+            Spacer(Modifier.height(92.dp))
         }
 
         // Floating (detached) navigation bar, centred at the bottom.
         GlassNavBar(
             backdrop = backdrop,
-            glyphs = listOf(EglsGlyph.LIBRARY, EglsGlyph.SLIDERS),
+            glyphs = listOf(EglsGlyph.LIBRARY, EglsGlyph.CHAT, EglsGlyph.SLIDERS),
             current = tab,
             onSelect = {
                 tab = it
@@ -268,7 +269,7 @@ private fun EglsRoot() {
             Column(
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = 132.dp),
+                    .padding(end = 20.dp, bottom = 96.dp),
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -371,7 +372,7 @@ private fun EglsRoot() {
 /** Smaller glass variant of the floating button, used for "add folder". */
 @Composable
 private fun MiniGlassFab(
-    backdrop: com.kyant.backdrop.Backdrop,
+    backdrop: io.entisgls.launcher.sdl.glass.Backdrop,
     glyph: EglsGlyph,
     onClick: () -> Unit,
 ) {

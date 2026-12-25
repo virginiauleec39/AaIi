@@ -45,3 +45,26 @@
     public *;
     protected *;
 }
+
+# Kirikiroid2 runtime (vendor/kirikiroid2, prebuilt classes.dex): the
+# Activity is launched by component name and libgame.so resolves its host
+# classes (org.tvp.kirikiri2 / cocos2dx) by exact name through JNI, so the
+# whole bundled runtime must survive R8 unrenamed.
+-keep class org.tvp.** { *; }
+-keep class org.cocos2dx.** { *; }
+-keep class com.loopj.** { *; }
+-keepclassmembers class org.tvp.** {
+    native <methods>;
+    public *;
+    protected *;
+}
+-keepclassmembers class org.cocos2dx.** {
+    native <methods>;
+    public *;
+    protected *;
+}
+-dontwarn org.tvp.**
+-dontwarn org.cocos2dx.**
+-dontwarn com.loopj.**
+-dontwarn android.support.**
+-dontwarn org.apache.**

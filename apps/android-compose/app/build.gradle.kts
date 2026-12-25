@@ -1,4 +1,4 @@
-// AaIi application module: Jetpack Compose UI + Liquid Glass (:backdrop).
+// AaIi application module: Jetpack Compose UI + 自研液态玻璃.
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -14,7 +14,7 @@ android {
     namespace = "com.aaii.launcher"
     compileSdk {
         version = release(37) {
-            // AndroidLiquidGlass (:backdrop module) requires API 37.2 metadata.
+            // compileSdk 37.2。
             minorApiLevel = 2
         }
     }
@@ -24,8 +24,8 @@ android {
         applicationId = "com.aaii.launcher"
         minSdk = 29
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.0.5"
     }
 
     signingConfigs {
@@ -80,8 +80,12 @@ android {
             assets.srcDir("../../../assets")
             // AliceSoft runtime engine data (AliceHub release): shaders, fonts, MIDI data.
             assets.srcDir("../../../vendor/alicehub/assets")
+            // Kirikiroid2 runtime assets (AaIi 自带 krkr2 运行时)。
+            assets.srcDir("../../../vendor/kirikiroid2/assets")
+            // Kirikiroid2 运行时界面资源（源码 vendor，Java 层暂用预编译 dex，含 cocos2dx）。
+            res.srcDir("../../../vendor/kirikiroid2/res")
             assets.srcDir(generatedAssetsDir)
-            // SystemNNN-Emberfall runtime (GPL-2.0-only): player Java sources + resources.
+            // AetherSystemNNN runtime (GPL-2.0-only): player Java sources + resources.
             java.srcDir("../../../vendor/systemnnn/java")
             res.srcDir("../../../vendor/systemnnn/res")
             // Prebuilt ARM64 native runtime (synced by syncNativeLibs below).
@@ -120,10 +124,10 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui.graphics)
-    // Liquid Glass: built from the vendored Kyant0/AndroidLiquidGlass source
-    // (the local :backdrop module) instead of a prebuilt Maven artifact.
-    implementation(project(":backdrop"))
-    implementation(libs.kyant.shapes)
+    // 三主题依赖：Material 3 Expressive / Mochi UI / Miuix
+    // Kirikiroid2 预编译 classes（org.tvp / cocos2dx）。注意：.dex 文件依赖会被
+    // AGP 静默忽略，必须用 dex2jar 转出的 jar 才能真正进包。
+    implementation(files("../../../vendor/kirikiroid2/jar/kirikiroid2.jar"))
 }
 
 // ---------------------------------------------------------------------------
@@ -138,12 +142,20 @@ val syncNativeLibs = tasks.register<Sync>("syncNativeLibs") {
     from(repoRoot.resolve("vendor/alicehub/libs/arm64-v8a"))
     // YU-RIS runtime (yuris-kernel): libyu_host_android.so (JSON driven host API).
     from(repoRoot.resolve("vendor/yuris/android/arm64-v8a"))
-    // SystemNNN runtime (SystemNNN-Emberfall): libsystemnnn.so single library.
+    // SystemNNN runtime (AetherSystemNNN): libsystemnnn.so single library.
     from(repoRoot.resolve("vendor/systemnnn/libs/arm64-v8a"))
+    // Rust 客户端：libaaii_client.so（client/ 源码构建）。
+    from(repoRoot.resolve("vendor/client/libs/arm64-v8a"))
+    // DvloRust：libdvlorust.so（dvlorust/ 源码构建）。
+    from(repoRoot.resolve("vendor/dvlorust/libs/arm64-v8a"))
     // Ethornell / BGI runtime (openbgi): libopenbgi_host.so JNI host.
     from(repoRoot.resolve("vendor/openbgi/android/arm64-v8a"))
     // CMVS / CVNS runtime (cmvs-rs): libcmvs_host.so JNI host.
     from(repoRoot.resolve("vendor/cmvs/android/arm64-v8a"))
+    // Kirikiroid2 runtime: libgame/libffmpeg (libSDL2 与 AliceHub 共用，先到为准)。
+    from(repoRoot.resolve("vendor/kirikiroid2/android/arm64-v8a")) {
+        exclude("libSDL2.so")
+    }
     into(generatedJniLibsDir.resolve("arm64-v8a"))
 }
 

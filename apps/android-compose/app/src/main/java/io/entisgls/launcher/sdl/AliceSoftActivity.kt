@@ -114,7 +114,8 @@ class AliceSoftActivity : SDLActivity() {
                 File(getExternalFilesDir(null) ?: filesDir, "crash.log").absolutePath)
             // 启动页选的 EXE（同名 .ain 优先）
             val exe = intent?.getStringExtra("game_exe").orEmpty()
-            return AliceSoftRuntime.arguments(engine, root, save, font, exe)
+            val patch = intent?.getStringExtra("game_patch").orEmpty()
+            return AliceSoftRuntime.arguments(engine, root, save, font, exe, patch)
         } catch (error: Exception) {
             Log.e(TAG, "Cannot build AliceSoft arguments", error)
             runOnUiThread { finish() }
@@ -216,7 +217,7 @@ object AliceSoftRuntime {
 
     @JvmStatic
     @JvmOverloads
-    fun arguments(engine: String, root: File, save: File, font: String?, exe: String = ""): Array<String> {
+    fun arguments(engine: String, root: File, save: File, font: String?, exe: String = "", patch: String = ""): Array<String> {
         val args = ArrayList<String>()
         when (engine) {
             ENGINE_SYSTEM3 -> {
@@ -237,7 +238,7 @@ object AliceSoftRuntime {
                 if (font != null) {
                     args += listOf("--font-gothic", font, "--font-mincho", font)
                 }
-                args += (matchingAin(root, exe) ?: launchTarget(root)).absolutePath
+                args += (patchAin(root, patch) ?: matchingAin(root, exe) ?: launchTarget(root)).absolutePath
             }
         }
         return args.toTypedArray()
@@ -249,6 +250,12 @@ object AliceSoftRuntime {
      * （game_chs.ain / game_sc.ain / alicestart.chs 对应的入口由目录模式处理），
      * 避免自动选择按字母序挑到原版 .ain。都没有时返回 null，走原来的自动选择。
      */
+    /** PatchLoader 识别出的汉化 .ain（game_chs.ain 等）直接作为入口。 */
+    private fun patchAin(root: File, patch: String): File? =
+        patch.split(',').map { it.trim() }
+            .firstOrNull { it.lowercase(Locale.ROOT).endsWith(".ain") && !it.contains('/') }
+            ?.let { name -> File(root, name).takeIf { it.isFile } }
+
     private fun matchingAin(root: File, exe: String): File? {
         if (exe.isBlank()) return null
         val stem = exe.substringBeforeLast('.').lowercase(Locale.ROOT)
