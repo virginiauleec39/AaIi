@@ -11,17 +11,6 @@ Android 多引擎 Galgame 运行环境（ARM64）。点游戏直接进游戏，�
 - 应用内更新（支持镜像）/ GitHub 更新
 - 意见反馈：GitHub Issue；QQ 群 1057709529
 
-## 构建
-
-JDK 17 + Android SDK：
-
-```sh
-cd apps/android-compose
-./gradlew :app:assembleRelease
-```
-
-推送 main / v* 标签自动构建发布 Release。配置 ANDROID_* 4 个 Secret 使用固定签名。
-
 ## 说明
 
 AaIi 只提供本地运行环境，不包含任何游戏本体或汉化补丁。请只运行你合法拥有的游戏，支持正版。
