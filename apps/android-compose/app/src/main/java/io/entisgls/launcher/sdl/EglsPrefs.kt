@@ -151,7 +151,7 @@ object EglsPrefs {
     val FPS_OPTIONS = intArrayOf(30, 45, 60, 90, 120)
 
     /** Version string shared by the launcher UI. Mirrors `versionName`. */
-    const val VERSION = "1.0.5"
+    const val VERSION = "1.0.6"
 
     /** 用户群组（Telegram）。 */
     const val GROUP_URL = "https://t.me/aaiigame"
