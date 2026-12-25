@@ -148,7 +148,7 @@ class CmvsActivity : Activity() {
             }
             val font = pickFont()
             val legacyUser = File(filesDir, "cmvs_profile/$gameId").apply { mkdirs() }.absolutePath
-            Log.i("AaIi-CMVS", "open game=${gameDir.absolutePath} font=$font audio=${settings.nativeAudio}")
+            Log.i("AaIi-CMVS", "open game=${gameDir.absolutePath} font=$font audio=${settings.nativeAudio} patch=${intent?.getStringExtra("game_patch").orEmpty()} encoding=${intent?.getStringExtra("game_patch_encoding").orEmpty()}")
             var created = CmvsHost.nativeOpen(
                 gameDir.absolutePath, legacyUser, font, legacyUser,
                 true, settings.nativeAudio)

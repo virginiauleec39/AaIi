@@ -142,8 +142,20 @@ public final class ResourceStore {
 
     public static boolean configurationCandidate(String name) {
         String lower = name.toLowerCase(Locale.ROOT);
-        return lower.equals("cotopha.xml") || lower.equals("entis-launcher.xml") || lower.endsWith(".exe")
-            || lower.endsWith(".csx") || lower.endsWith(".noa") || lower.endsWith(".ypf") || aliceSoftCandidate(lower);
+        String base = lower.substring(lower.lastIndexOf('/') + 1);
+        return lower.equals("cotopha.xml") || lower.equals("entis-launcher.xml") || base.endsWith(".exe")
+            || base.endsWith(".csx") || base.endsWith(".noa") || base.endsWith(".ypf")
+            // Kirikiri / krkrz: xp3 archive or loose startup script (small
+            // games often have no EXE at all).
+            || base.endsWith(".xp3") || base.equals("startup.tjs")
+            // Ethornell / BGI archives.
+            || base.equals("system.arc") || base.equals("sysprg.arc") || base.endsWith(".arc")
+            // CMVS / CVNS script packs.
+            || base.endsWith(".cpz") || base.equals("start.ps3") || base.equals("start.ps2")
+            || base.equals("start.pss")
+            // SystemNNN script.
+            || lower.equals("spt/sys.spt") || base.equals("sys.spt")
+            || aliceSoftCandidate(base);
     }
 
     /** AliceSoft (AliceHub) engine markers: System 1–4 data / scripts / boot ini. */
@@ -165,9 +177,13 @@ public final class ResourceStore {
                 for (String name : access.list("")) {
                     if (!configurationCandidate(name)) continue;
                     long[] info = access.stat(name);
-                    if (info[0] == 1 && info[1] != 0) {
-                        int fd = access.open(name, "r");
-                        try (android.os.ParcelFileDescriptor descriptor = android.os.ParcelFileDescriptor.adoptFd(fd)) {}
+                    if (info[0] == 1) {
+                        // Providers may report size 0/unknown for small files;
+                        // a failed probe of one candidate must not block adding.
+                        try {
+                            int fd = access.open(name, "r");
+                            try (android.os.ParcelFileDescriptor descriptor = android.os.ParcelFileDescriptor.adoptFd(fd)) {}
+                        } catch (Exception ignored) {}
                         candidate = true;
                     }
                 }
@@ -181,7 +197,7 @@ public final class ResourceStore {
                 File[] entries = game.directory.listFiles();
                 if (entries == null) throw new IOException("无法读取游戏目录。");
                 for (File file : entries)
-                    if (file.isFile() && file.length() > 0 && configurationCandidate(file.getName())) candidate = true;
+                    if (file.isFile() && configurationCandidate(file.getName())) candidate = true;
                 if (!candidate && new File(game.directory, "spt/sys.spt").isFile()) candidate = true;
                 if (!candidate) return "未找到启动配置候选。请选择直接包含游戏 EXE、cotopha.xml、entis-launcher.xml、.csx 或 .noa 的目录。";
             }

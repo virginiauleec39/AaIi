@@ -23,7 +23,7 @@ import androidx.core.view.WindowInsetsControllerCompat
  * Every screen and every glass surface reads its colours from here, so a
  * single place decides how the launcher looks. The user can follow the
  * system dark / light setting, force the neutral light or dark palette, or
- * pick a colour theme （海蓝 / 樱粉 / 紫晶）; the choice is stored in
+ * pick a colour theme （高斯）; the choice is stored in
  * SharedPreferences and applied immediately, without restarting the app.
  * Colour themes also tint the backdrop gradient and glow that the Liquid
  * Glass surfaces refract, which is what makes the glass read as liquid
@@ -45,6 +45,8 @@ data class EglsPalette(
     val glassBorder: Color,
     val track: Color,
     val danger: Color,
+    /** 高斯模糊主题开关。 */
+    val useGlass: Boolean = true,
 )
 
 val EglsDarkPalette = EglsPalette(
@@ -60,7 +62,7 @@ val EglsDarkPalette = EglsPalette(
     bubble = Color(0xFFFFFFFF),
     bubbleEdge = Color(0xFFD9D9E2),
     // 薄玻璃：一层很淡的白色，越靠边缘越亮（高光由 GlassSurface 叠加）。
-    glassTint = Color(0x1AFFFFFF),
+    glassTint = Color(0xCC23232B),
     glassBorder = Color(0x40FFFFFF),
     track = Color(0x33000000),
     danger = Color(0xFFFFA173),
@@ -77,74 +79,39 @@ val EglsLightPalette = EglsPalette(
     accentDeep = Color(0xFF000000),
     bubble = Color(0xFFFFFFFF),
     bubbleEdge = Color(0xFFCFCFD8),
-    glassTint = Color(0x47FFFFFF),
+    glassTint = Color(0xBFFFFFFF),
     glassBorder = Color(0x99FFFFFF),
     track = Color(0x14000000),
     danger = Color(0xFFB4522A),
 )
 
-/** 海蓝：深海蓝底 + 青色微光，玻璃折射出水感。 */
-val EglsOceanPalette = EglsPalette(
-    dark = true,
-    backdropTop = Color(0xFF07304A),
-    backdropBottom = Color(0xFF03141F),
-    glow = Color(0x552DD4BF),
-    ink = Color(0xFFECF8FF),
-    dim = Color(0xFF9FC3D8),
-    accent = Color(0xFF7DD3FC),
-    accentDeep = Color(0xFF38BDF8),
-    bubble = Color(0xFFA5F3FC),
-    bubbleEdge = Color(0xFF67E8F9),
-    glassTint = Color(0x267DD3FC),
-    glassBorder = Color(0x597DD3FC),
-    track = Color(0x33000000),
-    danger = Color(0xFFFFA173),
-)
 
-/** 樱粉：浅粉底 + 粉色微光，柔和的浅色玻璃。 */
-val EglsSakuraPalette = EglsPalette(
+
+
+/** 高斯：自研高斯模糊主题（Rust 计算模糊参数，Kotlin 渲染）。 */
+val EglsGaussPalette = EglsPalette(
     dark = false,
-    backdropTop = Color(0xFFFFF1F5),
-    backdropBottom = Color(0xFFFCE7F3),
-    glow = Color(0x66F9A8D4),
-    ink = Color(0xFF3F1226),
-    dim = Color(0xFF8A5A6B),
-    accent = Color(0xFFDB2777),
-    accentDeep = Color(0xFF9D174D),
+    backdropTop = Color(0xFFF5F5F7),
+    backdropBottom = Color(0xFFE8E8ED),
+    glow = Color(0x33FFFFFF),
+    ink = Color(0xFF1A1A1E),
+    dim = Color(0xFF6E6E76),
+    accent = Color(0xFF3A3A42),
+    accentDeep = Color(0xFF1A1A1E),
     bubble = Color(0xFFFFFFFF),
-    bubbleEdge = Color(0xFFF9A8D4),
-    glassTint = Color(0x40FFFFFF),
+    bubbleEdge = Color(0xFFE2E2E8),
+    glassTint = Color(0xBFFFFFFF),
     glassBorder = Color(0x99FFFFFF),
-    track = Color(0x14DB2777),
+    track = Color(0x14000000),
     danger = Color(0xFFB4522A),
-)
-
-/** 紫晶：深紫底 + 紫色微光，夜里更沉浸。 */
-val EglsVioletPalette = EglsPalette(
-    dark = true,
-    backdropTop = Color(0xFF241243),
-    backdropBottom = Color(0xFF0D0618),
-    glow = Color(0x55A78BFA),
-    ink = Color(0xFFF5F0FF),
-    dim = Color(0xFFB8A9D9),
-    accent = Color(0xFFC4B5FD),
-    accentDeep = Color(0xFF8B5CF6),
-    bubble = Color(0xFFEDE9FE),
-    bubbleEdge = Color(0xFFC4B5FD),
-    glassTint = Color(0x26A78BFA),
-    glassBorder = Color(0x59A78BFA),
-    track = Color(0x33000000),
-    danger = Color(0xFFFFA173),
+    useGlass = true,
 )
 
 /** 设置 → 外观 → 主题 里可切换的主题，点一下切到下一个。 */
 enum class EglsThemeChoice(val id: String, val label: String) {
     SYSTEM("system", "跟随系统"),
     LIGHT("light", "浅色"),
-    DARK("dark", "深色"),
-    OCEAN("ocean", "海蓝"),
-    SAKURA("sakura", "樱粉"),
-    VIOLET("violet", "紫晶");
+    DARK("dark", "深色");
 
     companion object {
         fun fromId(id: String?): EglsThemeChoice =
@@ -204,9 +171,6 @@ fun EglsTheme(content: @Composable () -> Unit) {
         EglsThemeChoice.SYSTEM -> if (systemDark) EglsDarkPalette else EglsLightPalette
         EglsThemeChoice.LIGHT -> EglsLightPalette
         EglsThemeChoice.DARK -> EglsDarkPalette
-        EglsThemeChoice.OCEAN -> EglsOceanPalette
-        EglsThemeChoice.SAKURA -> EglsSakuraPalette
-        EglsThemeChoice.VIOLET -> EglsVioletPalette
     }
     // 强制浅/深或彩色主题时，状态栏/导航栏图标也要跟着变，不然会看不清。
     val view = LocalView.current

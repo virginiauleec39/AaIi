@@ -44,7 +44,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
+import io.entisgls.launcher.sdl.glass.Backdrop
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -690,7 +690,7 @@ fun WebDavDialog(backdrop: Backdrop, onDismiss: () -> Unit) {
     }
 }
 
-/** AI 汉化配置弹窗：OpenAI 兼容接口地址 / 密钥 / 模型，密钥只存本机。 */
+/** AI 供应商配置弹窗：OpenAI 兼容接口地址 / 密钥 / 模型，密钥只存本机。 */
 @Composable
 fun AiTranslateDialog(backdrop: Backdrop, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -731,7 +731,7 @@ fun AiTranslateDialog(backdrop: Backdrop, onDismiss: () -> Unit) {
     }
 
     DialogScaffold(backdrop = backdrop, onDismiss = onDismiss) {
-        Txt("AI 汉化", size = 18.sp, weight = FontWeight.Bold)
+        Txt("AI 供应商", size = 18.sp, weight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Txt(
             "自备 OpenAI 兼容接口，游戏文本批量翻译成简体中文并缓存。密钥只存在本机。",
@@ -746,7 +746,7 @@ fun AiTranslateDialog(backdrop: Backdrop, onDismiss: () -> Unit) {
             Spacer(Modifier.height(12.dp))
         }
         GlassButton(
-            label = if (testing) "测试中…" else "测试翻译",
+            label = if (testing) "测试中…" else "测试",
             onClick = {
                 if (testing) return@GlassButton
                 testing = true

@@ -136,6 +136,63 @@ object ChinesePatchExe {
         null -> null
     }
 
+
+    /** 汉化数据文件扩展名（各引擎的补丁包/脚本包）。 */
+    private val PATCH_FILE_EXTS = setOf(
+        ".ain", ".pack", ".noa", ".arc", ".ypf", ".dat", ".cpz", ".ald", ".fxf", ".xtx", ".xp3",
+    )
+
+    /** 已知汉化补丁目录：init2 是 SystemNNN 汉化脚本目录，其余按名字认。 */
+    private val PATCH_DIR_NAMES = setOf(
+        "init2", "patch", "patches", "chs", "cht", "cn", "zh", "zh-cn", "zh-tw",
+        "汉化", "汉化补丁", "中文补丁", "简体", "繁体",
+    )
+
+    /**
+     * 识别汉化数据文件（不只是汉化 EXE）：顶层带汉化标记的补丁包
+     * （game_chs.ain / game_sc.pack / patch_chs.arc 等）和汉化补丁目录
+     * （init2/、patch/、汉化补丁/，以 "目录名/" 表示）。很多汉化只给
+     * 数据文件不给 EXE，以前这类完全不触发汉化加载。
+     */
+    fun patchFiles(names: Collection<String>): List<String> {
+        val out = ArrayList<String>()
+        for (name in names) {
+            val lower = name.lowercase(Locale.ROOT)
+            if (!name.contains('/')) {
+                if (lower in PATCH_DIR_NAMES) {
+                    out += "$name/"
+                } else {
+                    val dot = lower.lastIndexOf('.')
+                    if (dot > 0 && lower.substring(dot) in PATCH_FILE_EXTS &&
+                        analyze(lower.substring(0, dot) + ".exe") != null
+                    ) {
+                        out += name
+                    }
+                }
+            } else {
+                val dir = name.substringBefore('/').lowercase(Locale.ROOT)
+                if (dir in PATCH_DIR_NAMES && out.none { it.equals("$dir/", true) }) {
+                    out += name.substringBefore('/') + "/"
+                }
+                // SystemNNN 汉化补丁实测结构：init2/*.fxf（28 个脚本）+
+                // SaDisticBlooD_chs.0110.exe。init2 里只要有 .fxf 就认定
+                // 汉化脚本目录，启动时优先于原版 init/*.xtx。
+                if (dir == "init2" && lower.endsWith(".fxf") &&
+                    out.none { it.equals("init2/", true) }
+                ) {
+                    out += "init2/"
+                }
+            }
+        }
+        return out.distinct().sorted()
+    }
+
+    /** 汉化数据文件/目录的编码提示：繁体标记 big5，其余 gbk。 */
+    fun patchFileEncoding(patchFile: String): String {
+        val stem = patchFile.trimEnd('/').substringBeforeLast('.')
+        return textEncoding(stem + ".exe") ?: "gbk"
+    }
+
     /**
      * 从游戏目录顶层文件名里挑汉化启动 EXE；没有返回 null。
      * [names] 可以混有子目录路径和非 EXE 文件，只考虑顶层 .exe。

@@ -28,6 +28,9 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
     private val worker = Executors.newSingleThreadExecutor()
     private val libraryPrefs = app.getSharedPreferences("sdl_resources", Context.MODE_PRIVATE)
     private var readinessTask: Future<*>? = null
+    private val patchWorker = Executors.newSingleThreadExecutor()
+    private val patchSyncingIds = mutableSetOf<String>()
+    private var pendingLaunchId: String? = null
     private var generation = 0
     private var started = false
 
@@ -349,6 +352,7 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
         }
         check = Check.CHECKING
         statusMessage = message.ifEmpty { "正在检查资源…" }
+        prefetchBuiltinPatch(target)
         val ticket = generation
         readinessTask = worker.submit {
             val names = runCatching { namesOf(target) }.getOrDefault(emptyList())
@@ -413,7 +417,16 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
         )
 
     /** 顶层文件名：本地目录直接列出，SAF 目录（系统文件夹选择器加入的都算）通过文档树读取。 */
-    private fun namesOf(game: ResourceStore.Game): List<String> {
+    private val namesCache = HashMap<String, List<String>>()
+
+    fun namesOf(game: ResourceStore.Game): List<String> {
+        namesCache[game.id]?.let { return it }
+        val result = namesOfUncached(game)
+        namesCache[game.id] = result
+        return result
+    }
+
+    private fun namesOfUncached(game: ResourceStore.Game): List<String> {
         if (game.tree == null) {
             val out = ArrayList<String>()
             fun walk(dir: File, prefix: String, depth: Int) {
@@ -507,12 +520,17 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
         return null
     }
 
-    private fun launchAlice(gameId: String, directory: File, chosenExe: String = "") {
+    private fun launchAlice(
+        gameId: String, directory: File, chosenExe: String = "",
+        patchFiles: String = "", patchEncoding: String = "",
+    ) {
         app.startActivity(Intent(app, AliceSoftActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra("game_id", gameId)
             .putExtra("alice_dir", directory.absolutePath)
-            .putExtra("game_exe", chosenExe))
+            .putExtra("game_exe", chosenExe)
+            .putExtra("game_patch", patchFiles)
+            .putExtra("game_patch_encoding", patchEncoding))
     }
 
     /** 引擎设置页改了运行时后，如果改的是当前选中的游戏就重新检查就绪状态。 */
@@ -544,9 +562,60 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
      * 按该游戏选择的运行时启动：默认进入 EGLS（SDL3 + EntisGLS 引擎）；
      * 选择 AliceSoft 时进入 [AliceSoftActivity]（SDL2 + system3/xsystem35/xsystem4）。
      */
+    /** 游戏真实目录：SAF 目录映射回原路径，补丁必须下到运行时真正读的地方。 */
+    private fun realGameDir(target: ResourceStore.Game): File =
+        if (target.tree == null) target.directory
+        else AliceSoftRuntime.directPath(app, target.tree) ?: target.directory
+
+    /**
+     * 内置补丁预同步：选中/检查游戏时后台从 AaIi-patch 仓库拉，
+     * 这样点启动时补丁通常已经在目录里，不用等网络。
+     */
+    private fun prefetchBuiltinPatch(target: ResourceStore.Game) {
+        val dir = realGameDir(target)
+        if (target.id in patchSyncingIds || BuiltinPatch.isFresh(app, dir)) return
+        patchSyncingIds += target.id
+        patchWorker.submit {
+            val result = BuiltinPatch.sync(app, target.name, dir)
+            main.post {
+                patchSyncingIds -= target.id
+                if (result.downloaded > 0) {
+                    namesCache.remove(target.id)
+                    if (selected?.id == target.id) {
+                        notice = "已同步内置汉化补丁（${result.downloaded} 个文件）。"
+                        checkReadiness()
+                    }
+                }
+                if (pendingLaunchId == target.id) {
+                    pendingLaunchId = null
+                    if (selected?.id == target.id && canLaunch) doLaunch(target)
+                }
+            }
+        }
+    }
+
     fun launch(): Boolean {
         val target = selected ?: return false
         if (!canLaunch) return false
+        // 内置补丁还没同步完就先等它：补丁没进目录就启动，
+        // 汉化必然不加载（旧版异步下载不等完成，第一次启动永远赶不上）。
+        val dir = realGameDir(target)
+        if (!BuiltinPatch.isFresh(app, dir)) {
+            pendingLaunchId = target.id
+            notice = "正在同步内置汉化补丁…"
+            prefetchBuiltinPatch(target)
+            // 预同步已在跑时上面的调用会直接返回，等它完成回调里启动；
+            // 若同步刚结束（竞态），这里兜底直接启动。
+            if (target.id !in patchSyncingIds && pendingLaunchId == target.id) {
+                pendingLaunchId = null
+                return doLaunch(target)
+            }
+            return true
+        }
+        return doLaunch(target)
+    }
+
+    private fun doLaunch(target: ResourceStore.Game): Boolean {
         return try {
             val names = runCatching { namesOf(target) }.getOrDefault(emptyList())
             val runtime = EglsPrefs.resolveRuntime(names, target, app)
@@ -562,8 +631,9 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
             // 原版 EXE、配套补丁、编码提示，各运行时只执行 Plan。
             val plan = PatchLoader.resolve(names, EglsPrefs.manualExe(app, target))
             val chosenExe = plan.exe
-            val patchCompanions = plan.companions
+            val patchCompanions = (plan.companions + plan.patchFiles + DvloRust.scan(names)).distinct()
             val patchOriginal = plan.originalExe
+            val patchEncoding = plan.textEncoding.orEmpty()
             if (runtime == EglsPrefs.RUNTIME_EGLS) {
                 // Re-validate the stored PSB override before handing over to SDL.
                 PsbKeySettings.read(app, target.id)
@@ -572,7 +642,8 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
                     .putExtra("game_id", target.id)
                     .putExtra("game_exe", chosenExe)
                     .putExtra("game_patch", patchCompanions.joinToString(","))
-                    .putExtra("game_patch_original", patchOriginal))
+                    .putExtra("game_patch_original", patchOriginal)
+                    .putExtra("game_patch_encoding", patchEncoding))
                 return true
             }
             // 原生运行时（AliceSoft / YU-RIS / SystemNNN）只认 POSIX 路径：本地目录直接用；
@@ -585,31 +656,41 @@ class EglsController(private val app: Context) : ResourceImporter.Listener {
                 return true
             }
             when (runtime) {
-                EglsPrefs.RUNTIME_ALICE -> launchAlice(target.id, directory, chosenExe)
+                EglsPrefs.RUNTIME_ALICE -> launchAlice(target.id, directory, chosenExe, patchCompanions.joinToString(","), patchEncoding)
                 EglsPrefs.RUNTIME_YURIS -> app.startActivity(Intent(app, org.yuris.kernel.YuRisActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra("game_id", target.id)
                     .putExtra("yuris_dir", directory.absolutePath)
-                    .putExtra("game_exe", chosenExe))
+                    .putExtra("game_exe", chosenExe)
+                    .putExtra("game_patch", patchCompanions.joinToString(","))
+                    .putExtra("game_patch_encoding", patchEncoding))
                 EglsPrefs.RUNTIME_SYSNNN -> app.startActivity(SystemNnnRuntime.launchIntent(
                     app, directory, target.name, EglsPrefs.readEngineForGame(app, target).systemnnn)
-                    .putExtra("game_exe", chosenExe))
+                    .putExtra("game_exe", chosenExe)
+                    .putExtra("game_patch", patchCompanions.joinToString(","))
+                    .putExtra("game_patch_encoding", patchEncoding))
                 EglsPrefs.RUNTIME_BGI -> app.startActivity(Intent(app, OpenBgiActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra("game_id", target.id)
                     .putExtra("bgi_dir", directory.absolutePath)
-                    .putExtra("game_exe", chosenExe))
+                    .putExtra("game_exe", chosenExe)
+                    .putExtra("game_patch", patchCompanions.joinToString(","))
+                    .putExtra("game_patch_encoding", patchEncoding))
                 EglsPrefs.RUNTIME_CMVS -> app.startActivity(Intent(app, CmvsActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra("game_id", target.id)
                     .putExtra("cmvs_dir", directory.absolutePath)
-                    .putExtra("game_exe", chosenExe))
+                    .putExtra("game_exe", chosenExe)
+                    .putExtra("game_patch", patchCompanions.joinToString(","))
+                    .putExtra("game_patch_encoding", patchEncoding))
                 EglsPrefs.RUNTIME_KRKZ -> app.startActivity(Intent(app, KrkrzActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra("game_id", target.id)
                     .putExtra("krkrz_dir", directory.absolutePath)
                     .putExtra("game_title", target.name)
-                    .putExtra("game_exe", chosenExe))
+                    .putExtra("game_exe", chosenExe)
+                    .putExtra("game_patch", patchCompanions.joinToString(","))
+                    .putExtra("game_patch_encoding", patchEncoding))
             }
             true
         } catch (error: Exception) {

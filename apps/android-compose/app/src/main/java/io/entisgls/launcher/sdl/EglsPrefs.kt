@@ -151,7 +151,7 @@ object EglsPrefs {
     val FPS_OPTIONS = intArrayOf(30, 45, 60, 90, 120)
 
     /** Version string shared by the launcher UI. Mirrors `versionName`. */
-    const val VERSION = "1.0.4"
+    const val VERSION = "1.0.5"
 
     /** 用户群组（Telegram）。 */
     const val GROUP_URL = "https://t.me/aaiigame"
@@ -199,6 +199,7 @@ object EglsPrefs {
     /** 更新系统读取的 update.json 地址（与仓库根目录的 update.json 同步）。 */
     const val UPDATE_MANIFEST_URL =
         "https://raw.githubusercontent.com/virginiauleec39/AaIi/main/update.json"
+
 
     /** Prefix of the per-game SharedPreferences file. */
     private const val ENGINE_PREFS_PREFIX = "egls_engine_"

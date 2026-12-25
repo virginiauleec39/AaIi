@@ -28,7 +28,7 @@ object YuRisRuntime {
 }
 
 /**
- * AaIi 的第四套运行时：SystemNNN（SystemNNN-Emberfall，libsystemnnn.so + 内置播放器）。
+ * AaIi 的第四套运行时：SystemNNN（AetherSystemNNN，libsystemnnn.so + 内置播放器）。
  * 识别标记与 Emberfall 的 SystemNnnHost.canOpen 相同：游戏根目录存在 spt/sys.spt。
  */
 object SystemNnnRuntime {

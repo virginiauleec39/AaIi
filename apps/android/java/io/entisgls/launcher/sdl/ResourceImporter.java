@@ -88,20 +88,22 @@ public final class ResourceImporter {
         discoverDirectory(resolver, tree, DocumentsContract.getTreeDocumentId(tree), "", found, new HashSet<>(), canceled, 0);
         boolean candidate = false;
         for (Map.Entry<String, Document> entry : found.entrySet()) {
-            if (!entry.getValue().directory && entry.getValue().size != 0 && !entry.getKey().contains("/")
-                    && ResourceStore.configurationCandidate(entry.getKey())) candidate = true;
-            // SystemNNN (SystemNNN-Emberfall): marker spt/sys.spt.
-            if (!entry.getValue().directory && entry.getKey().equalsIgnoreCase("spt/sys.spt")
-                    && entry.getValue().size != 0) candidate = true;
+            if (entry.getValue().directory) continue;
+            // Top level or one subfolder deep (data/pack/start.ps3, spt/sys.spt,
+            // game/data.xp3...). No size requirement: small games and some
+            // providers report size 0/unknown.
+            String key = entry.getKey();
+            int depth = key.length() - key.replace("/", "").length();
+            if (depth <= 2 && ResourceStore.configurationCandidate(key)) candidate = true;
         }
-        if (!candidate) throw new IOException("未找到启动配置候选。请选择直接包含游戏 EXE、cotopha.xml、entis-launcher.xml、.csx 或 .noa 的游戏目录。是否支持该游戏将在启动时检查。");
+        if (!candidate) throw new IOException("未找到游戏文件。请选择包含游戏 EXE、.xp3、startup.tjs、.ain、.ypf、system.arc 或 start.ps3 等游戏文件的目录。");
         return found;
     }
 
     private static void discoverDirectory(ContentResolver resolver, Uri tree, String documentId, String prefix,
             Map<String, Document> found, Set<String> visited, AtomicBoolean canceled, int depth) throws IOException {
         if (canceled.get()) throw new CancellationException();
-        if (depth > 64 || !visited.add(documentId)) throw new IOException("所选目录层级过深或包含循环引用。");
+        if (depth > 64 || !visited.add(documentId)) return; // skip deep/cyclic branch, don't fail the whole add
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId);
         String[] columns = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_MIME_TYPE };
@@ -109,16 +111,19 @@ public final class ResourceImporter {
         // Close provider cursors before recursion; some providers limit concurrent queries.
         Map<String, String> directories = new LinkedHashMap<>();
         try (Cursor cursor = resolver.query(children, columns, null, null, null)) {
-            if (cursor == null) throw new IOException("无法读取所选文件夹，请重新选择。");
+            if (cursor == null) {
+                if (prefix.isEmpty()) throw new IOException("无法读取所选文件夹，请重新选择。");
+                return;
+            }
             while (cursor.moveToNext()) {
                 if (canceled.get()) throw new CancellationException();
                 String name = cursor.getString(1);
                 if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")
                         || name.contains("/") || name.contains("\\") || name.indexOf('\0') >= 0)
-                    throw new IOException("来源包含无法安全访问的文件名。");
-                if (!names.add(name.toLowerCase(Locale.ROOT))) throw new IOException("发现仅大小写不同的重复资源：" + prefix + name);
+                    continue; // skip unsafe names instead of failing the whole add
+                if (!names.add(name.toLowerCase(Locale.ROOT))) continue; // case-only duplicate: keep first
                 String id = cursor.getString(0);
-                if (id == null) throw new IOException("文件提供方未返回资源标识。");
+                if (id == null) continue;
                 Uri document = DocumentsContract.buildDocumentUriUsingTree(tree, id);
                 boolean directory = DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(3));
                 String path = prefix + name;
@@ -143,8 +148,12 @@ public final class ResourceImporter {
             for (Map.Entry<String, Document> item : documents.entrySet()) {
                 if (canceled.get()) throw new CancellationException();
                 if (!item.getValue().directory && ResourceStore.configurationCandidate(item.getKey())) {
-                    int fd = access.open(item.getKey(), "r");
-                    try (android.os.ParcelFileDescriptor descriptor = android.os.ParcelFileDescriptor.adoptFd(fd)) {}
+                    try {
+                        int fd = access.open(item.getKey(), "r");
+                        try (android.os.ParcelFileDescriptor descriptor = android.os.ParcelFileDescriptor.adoptFd(fd)) {}
+                    } catch (Exception ignored) {
+                        // One unreadable candidate must not block adding the game.
+                    }
                 }
             }
             if (canceled.get()) throw new CancellationException();

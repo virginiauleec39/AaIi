@@ -41,9 +41,8 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastFirstOrNull
-import com.kyant.backdrop.RuntimeShader
-import com.kyant.backdrop.asComposeShader
-import com.kyant.backdrop.isRuntimeShaderSupported
+import io.entisgls.launcher.sdl.glass.RuntimeShader
+import io.entisgls.launcher.sdl.glass.isRuntimeShaderSupported
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -290,7 +289,7 @@ half4 main(float2 coord) {
                             position.y.fastCoerceIn(0f, size.height),
                         )
                     }
-                    drawRect(ShaderBrush(shader.asComposeShader()), blendMode = BlendMode.Plus)
+                    drawRect(shader.asComposeBrush(), blendMode = BlendMode.Plus)
                 } else {
                     drawRect(Color.White.copy(0.25f * progress), blendMode = BlendMode.Plus)
                 }

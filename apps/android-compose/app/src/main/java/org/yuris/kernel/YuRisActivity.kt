@@ -331,19 +331,23 @@ class YuRisActivity : Activity() {
         config.put("backend", settings.backend)
         config.put("fps", settings.fps.coerceIn(15, 240))
         if (settings.gpuBackend != "auto") config.put("gpu_backend", settings.gpuBackend)
-        // YU-RIS 内核不读 EXE：目录里有汉化启动文件（*_sc.exe / *_chs.exe 等）
-        // 且编码设置是 auto 时，按汉化编码加载脚本，避免中文乱码。
-        val patchEncoding = if (settings.patch == "auto") {
-            ChinesePatchExe.textEncoding(gameExe) ?: settings.patch
-        } else {
-            settings.patch
-        }
-        config.put("patch", patchEncoding)
+        // 编码 auto 时把 auto 原样交给内核：内核 detect_route 会按产物签名
+        // 自己判 gbk/big5/隧道(sjis_ext.bin)/UIF/UTF-8。启动器按汉化文件名
+        // 猜编码会绕过这条识别链——繁中、隧道、UIF 游戏被强制 gbk 后乱码。
+        // 只有用户在引擎设置里显式选了编码才传具体值。
+        config.put("patch", settings.patch)
+        Log.i(TAG, "patch encoding: ${settings.patch} (auto=内核自识别)")
         if (settings.saveCodec.isNotEmpty()) config.put("save_codec", settings.saveCodec)
         config.put("movie_backend", settings.movieBackend)
         config.put("compat_mode", settings.compatMode)
         if (settings.math3dScale.isNotBlank()) config.put("math3d_scale", settings.math3dScale.trim())
-        config.put("font_lock", settings.fontLock)
+        // 目录里有汉化补丁标记时不锁宿主字体：补丁重映射字体（hook.ini/UIF）
+        // 才能接管，否则载体字会被宿主字体显示成错形。无补丁字体时宿主
+        // 字体照常生效，不受影响。
+        val patchMarkers = setOf("hook.ini", "uif_config.json", "sjis_ext.bin", "codecs.json")
+        val hasPatchMarker = dir.listFiles()?.any { it.name.lowercase() in patchMarkers } == true
+        config.put("font_lock", settings.fontLock && !hasPatchMarker)
+        if (hasPatchMarker) Log.i(TAG, "汉化补丁标记存在，font_lock 关闭让补丁字体接管")
         config.put("font_fallback", settings.fontFallback)
         config.put("prefetch", settings.prefetch)
         config.put("snapshot_defer", settings.snapshotDefer)

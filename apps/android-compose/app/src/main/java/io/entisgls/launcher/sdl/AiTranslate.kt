@@ -8,7 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 自研 AI 汉化功能。
+ * 自研 AI 供应商功能。
  *
  * 用户自备 OpenAI 兼容接口（地址 / 密钥 / 模型），AaIi 把游戏目录里
  * 散盘脚本的文本行批量发给接口翻译成简体中文，译文按原文哈希缓存
@@ -60,7 +60,7 @@ object AiTranslate {
      */
     fun translate(context: Context, lines: List<String>): List<String> {
         val config = readConfig(context)
-        require(config.isReady) { "先在设置里配置 AI 汉化的接口地址、密钥和模型。" }
+        require(config.isReady) { "先在设置里配置 AI 供应商的接口地址、密钥和模型。" }
         val cache = readCache(context)
         val missing = lines.filter { it.isNotBlank() && !cache.has(it) }.distinct()
         if (missing.isNotEmpty()) {
