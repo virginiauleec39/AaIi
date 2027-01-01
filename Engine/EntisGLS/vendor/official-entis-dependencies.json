@@ -1,0 +1,18 @@
+[
+  {
+    "name": "loquaty",
+    "repository": "https://github.com/leshade/loquaty",
+    "tag": "Loquaty_1.02",
+    "commit": "37fe2440bf2c1661e197535ed8c0a7609ffa528f",
+    "archive_url": "https://codeload.github.com/leshade/loquaty/tar.gz/37fe2440bf2c1661e197535ed8c0a7609ffa528f",
+    "archive_sha256": "5ff004dfbca728c9165dbf43309764071974b1db89793392d5b595da76529f2a"
+  },
+  {
+    "name": "tinygltf",
+    "repository": "https://github.com/syoyo/tinygltf",
+    "tag": "v2.9.7",
+    "commit": "488a70a3df62a4df1a736e9e56fb8836580c4888",
+    "archive_url": "https://codeload.github.com/syoyo/tinygltf/tar.gz/488a70a3df62a4df1a736e9e56fb8836580c4888",
+    "archive_sha256": "16093ac815dc216d9a43abc9a4eabff8df1a7472da2abc79e97ca65d4b7f2565"
+  }
+]

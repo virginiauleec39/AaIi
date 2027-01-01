@@ -1,0 +1,20 @@
+# User-provided commercial game resources are not part of the launcher.
+/StudySteadyR18/
+/StudySteady.zip
+
+# Local toolchains, build outputs, verification artifacts and assistant settings.
+/.android-tools/
+/build/
+/artifacts/
+/.codex/
+.DS_Store
+__pycache__/
+*.pyc
+
+# Aether standalone integration outputs.
+/out/
+/.ci-public/
+
+# Non-vcpkg launcher builds prepare pinned, verified sources locally.
+/vendor/sdl3/
+/vendor/freetype/

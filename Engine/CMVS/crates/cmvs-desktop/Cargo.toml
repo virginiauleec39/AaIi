@@ -1,0 +1,31 @@
+[package]
+license.workspace = true
+name = "cmvs-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "CMVS desktop window, native input adapter and application entry point"
+
+[lints]
+workspace = true
+
+[dependencies]
+arboard = { version = "=3.7.0", default-features = false, features = ["wayland-data-control"] }
+cmvs-wgpu = { path = "../cmvs-wgpu", optional = true }
+cmvs-core = { path = "../cmvs-core" }
+cmvs-host = { path = "../cmvs-host", default-features = false, features = ["std-fs"] }
+cmvs-video = { path = "../cmvs-video" }
+cmvs-input = { path = "../cmvs-input" }
+cmvs-font = { path = "../cmvs-font" }
+cmvs-audio = { path = "../cmvs-audio", optional = true }
+ico.workspace = true
+softbuffer.workspace = true
+winit.workspace = true
+cmvs-native = { path = "../cmvs-native" }
+
+[features]
+default = []
+audio-output = ["dep:cmvs-audio"]
+
+wgpu-renderer = ["dep:cmvs-wgpu"]

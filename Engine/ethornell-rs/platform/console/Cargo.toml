@@ -1,0 +1,14 @@
+[package]
+name = "ethornell-console"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+[lib]
+crate-type = ["rlib", "staticlib"]
+[workspace]
+[dependencies]
+ethornell-vm = { path = "../../crates/ethornell-vm", features = ["console"] }
+
+[target.'cfg(target_os="horizon")'.dependencies]
+# Must match the patched newlib ABI used by build-std.
+libc = "=0.2.186"

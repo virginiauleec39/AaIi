@@ -1,0 +1,14 @@
+# 构建产物 / 缓存
+build/
+target/
+.gradle/
+.kotlin/
+__pycache__/
+*.aaii-tmp
+
+# 本地配置
+local.properties
+.aicode/
+
+# 本地签名密钥等 Android 工具
+.android-tools/

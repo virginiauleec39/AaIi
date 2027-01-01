@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Light host theme (system light mode). Only the pre-Compose window frame
+      uses this: the colour matches EglsPalette.backdropTop so the launcher does
+      not flash a dark rectangle before Jetpack Compose draws. The night variant
+      lives in values-night/themes.xml, so the app follows the system setting.
+    -->
+    <style name="Theme.EGLS" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F6F6F8</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

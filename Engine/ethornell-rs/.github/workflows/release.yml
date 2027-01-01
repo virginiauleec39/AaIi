@@ -1,0 +1,334 @@
+name: Release
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libasound2-dev pkg-config
+      - name: Build
+        run: cargo build --release --locked -p ethornell-cli --bin ethornell
+      - name: Package
+        run: |
+          mkdir -p dist
+          test -f target/release/ethornell
+          tar -C target/release -czf dist/ethornell-linux-${{ matrix.arch }}.tar.gz ethornell
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ethornell-linux-${{ matrix.arch }}
+          path: dist/ethornell-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+  vita_image:
+    name: PS Vita build image
+    uses: ./.github/workflows/vita-image.yml
+    permissions:
+      contents: read
+      packages: write
+
+  vita:
+    name: PS Vita (VPK)
+    needs: vita_image
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: read
+    # VitaSDK, libvita2d, the pinned nightly and cargo-vita
+    # (platform/vita/docker/Dockerfile).
+    container:
+      image: ${{ needs.vita_image.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: platform/vita/player
+      - name: Build VPK
+        run: |
+          set -euo pipefail
+          cd platform/vita/player
+          cargo vita build vpk -- --release
+          mkdir -p ../../../dist
+          cp target/armv7-sony-vita-newlibeabihf/release/ethornell_vita.vpk ../../../dist/ethornell-psvita.vpk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ethornell-psvita
+          path: dist/ethornell-psvita.vpk
+          if-no-files-found: error
+
+  switch_image:
+    name: Switch build image
+    uses: ./.github/workflows/switch-image.yml
+    permissions:
+      contents: read
+      packages: write
+
+  switch:
+    name: Nintendo Switch (NRO)
+    needs: switch_image
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: read
+    # devkitA64, libnx, deko3d, uam and the pinned nightly
+    # (platform/switch/docker/Dockerfile).
+    container:
+      image: ${{ needs.switch_image.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build NRO
+        run: |
+          set -euo pipefail
+          make -C platform/switch/runtime
+          mkdir -p dist
+          cp platform/switch/runtime/ethornell_switch.nro dist/ethornell-switch.nro
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ethornell-switch
+          path: dist/ethornell-switch.nro
+          if-no-files-found: error
+
+  macos:
+    name: macOS (universal app)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Build Ethornell.app
+        run: platform/macos/package.sh
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp target/macos/Ethornell-macos.zip dist/ethornell-macos-universal.zip
+          tar -C target/macos/Ethornell.app/Contents/MacOS -czf dist/ethornell-macos-universal.tar.gz ethornell
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ethornell-macos-universal
+          path: |
+            dist/ethornell-macos-universal.zip
+            dist/ethornell-macos-universal.tar.gz
+          if-no-files-found: error
+
+  android:
+    name: Android (APK)
+    runs-on: ubuntu-latest
+    env:
+      SIGNED_RELEASE: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Build APK
+        env:
+          VARIANT: ${{ env.SIGNED_RELEASE == 'true' && 'release' || 'debug' }}
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          platform/android/build.sh
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [[ "$SIGNED_RELEASE" == 'true' ]]; then
+            cp platform/android/app/build/outputs/apk/release/app-release-unsigned.apk dist/ethornell-android.apk
+          else
+            cp platform/android/app/build/outputs/apk/debug/app-debug.apk dist/ethornell-android.apk
+          fi
+      - name: Sign release APK
+        if: env.SIGNED_RELEASE == 'true'
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${ANDROID_KEY_BASE64:?missing release keystore secret}"
+          export ANDROID_KEYSTORE="$RUNNER_TEMP/ethornell-release.p12"
+          printf '%s' "$ANDROID_KEY_BASE64" | base64 --decode > "$ANDROID_KEYSTORE"
+          bash platform/android/sign.sh dist/ethornell-android.apk dist/ethornell-android-signed.apk
+          mv dist/ethornell-android-signed.apk dist/ethornell-android.apk
+      - name: Verify APK signature
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/ethornell-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ethornell-android
+          path: dist/ethornell-android.apk
+          if-no-files-found: error
+
+  ios:
+    name: iOS (unsigned IPA)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build IPA
+        run: platform/ios/build.sh device
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp platform/ios/build/Ethornell-unsigned.ipa dist/ethornell-ios-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ethornell-ios
+          path: dist/ethornell-ios-unsigned.ipa
+          if-no-files-found: error
+
+  web:
+    name: Web (wasm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: platform/wasm/build.sh
+      - name: Package
+        run: |
+          mkdir -p dist
+          (cd build/wasm && zip -r ../../dist/ethornell-web.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ethornell-web
+          path: dist/ethornell-web.zip
+          if-no-files-found: error
+
+  windows:
+    name: Windows (x86_64)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --release --locked -p ethornell-cli --bin ethornell
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          if (-not (Test-Path target/release/ethornell.exe)) { throw 'ethornell.exe was not built' }
+          Compress-Archive -Path target/release/ethornell.exe -DestinationPath dist/ethornell-windows-x86_64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ethornell-windows-x86_64
+          path: dist/ethornell-windows-x86_64.zip
+          if-no-files-found: error
+
+  rolling:
+    name: Publish rolling prerelease
+    # Only main replaces the public pre-release; other branches just build.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [linux, macos, windows, android, ios, web, vita, switch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: ethornell-rolling-release
+      cancel-in-progress: true
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish rolling prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          files=(dist/ethornell-linux-{x86_64,aarch64}.tar.gz
+                 dist/ethornell-macos-universal.{zip,tar.gz}
+                 dist/ethornell-windows-x86_64.zip
+                 dist/ethornell-android.apk
+                 dist/ethornell-ios-unsigned.ipa
+                 dist/ethornell-web.zip
+                 dist/ethornell-psvita.vpk
+                 dist/ethornell-switch.nro)
+          for file in "${files[@]}"; do test -f "$file"; done
+
+          if gh release view pre-release >/dev/null 2>&1; then
+            gh release delete pre-release --cleanup-tag --yes
+          fi
+
+          gh release create pre-release "${files[@]}" \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "ethornell rolling (${GITHUB_SHA::7})" \
+            --notes "Rolling build from commit $GITHUB_SHA."
+
+  release:
+    name: Publish versioned release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, macos, windows, android, ios, web, vita, switch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
